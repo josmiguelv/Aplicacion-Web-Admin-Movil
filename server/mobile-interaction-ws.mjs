@@ -43,7 +43,7 @@ export function attachMobileInteractionWebSocket(server,{pool,decrypt=decryptCre
   try{
    let rounds=0
    do{
-    const result=await pollEvents(group.token,{after:group.cursor,limit:MAX_EVENTS})
+    const result=await pollEvents(group.token,{after:group.cursor,limit:MAX_EVENTS,wsReadOnly:true})
     if(!result.ok){
      if([401,403].includes(result.httpStatus)){
       for(const item of group.clients)item.client.close(1008,'Subscription revoked')
@@ -89,7 +89,7 @@ export function attachMobileInteractionWebSocket(server,{pool,decrypt=decryptCre
   if(row.suspended||!row.encrypted_credential||row.expires_at&&new Date(row.expires_at)<=new Date()||
    row.channel_type&&row.channel_type!=='MOBILE_APP')return null
   const token=decrypt(row.encrypted_credential,tenant,row.integration_id)
-  const remote=await readInteraction(token,interactionId)
+  const remote=await readInteraction(token,interactionId,{wsReadOnly:true})
   if(!remote.ok||!eq(remote.data?.externalReference,externalReference(tenant,appId,storeId,access))||
    remote.data?.externalLocationId!==row.external_location_id||remote.data?.purpose!=='ORDER_REQUEST')return null
   return {tenant,integrationId:row.integration_id,token}
