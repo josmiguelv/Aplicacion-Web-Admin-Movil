@@ -184,7 +184,7 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
   const target=readAdminModuleRoute(location.search,tenantId)
   const restored:AdminModuleRoute=target||{tenantId,area:'overview',trail:[],storeId:'',focus:'details'}
   const current=navSnapshot.current
-  if(current.area==='stores'&&hasUnsavedStoreChanges&&restored.area!=='current.area'&&
+  if(current.area==='stores'&&hasUnsavedStoreChanges&&restored.area!==current.area&&
      !window.confirm('Tienes cambios sin guardar en el local. ¿Quieres salir sin guardarlos?')){
    navigate({pathname:location.pathname,search:writeAdminModuleRoute(location.search,current)},{
     replace:true,state:{...location.state,integraInternalStep:true}
