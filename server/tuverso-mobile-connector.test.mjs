@@ -240,3 +240,39 @@ test('MOBILE_APP FORM posts exact server-side typed fields; rejects cross-conten
   }
  }
 })
+
+test('WebSocket read-only override permits GET status/events with writes disabled; REST remains blocked',async()=>{
+ const previous={node:process.env.NODE_ENV,requests:process.env.TUVERSO_LIVE_REQUESTS_ENABLED,
+  ws:process.env.B3_MOBILE_WS_ENABLED,target:process.env.TUVERSO_INTERACTIONS_TEST_URL}
+ process.env.NODE_ENV='test'
+ process.env.TUVERSO_LIVE_REQUESTS_ENABLED='false'
+ process.env.B3_MOBILE_WS_ENABLED='true'
+ process.env.TUVERSO_INTERACTIONS_TEST_URL='http://127.0.0.1/tuverso'
+ const calls=[]
+ try{
+  await withFetch(async(url,options)=>{
+   calls.push({url:String(url),method:options.method})
+   assert.equal(options.method,'GET')
+   assert.equal(options.headers.Authorization,'Bearer '+token)
+   return new Response('',{status:401})
+  },async()=>{
+   assert.equal((await readMobileInteraction(token,xid)).errorCode,'REQUESTS_DISABLED')
+   assert.equal((await pollMobileInteractionEvents(token)).errorCode,'REQUESTS_DISABLED')
+   assert.equal(calls.length,0)
+   assert.equal((await readMobileInteraction(token,xid,{wsReadOnly:true})).httpStatus,401)
+   assert.equal((await pollMobileInteractionEvents(token,{wsReadOnly:true})).httpStatus,401)
+   assert.equal(calls.length,2)
+   assert.ok(calls.every(x=>x.method==='GET'))
+   assert.equal((await createMobileInteraction(token,binding,input)).errorCode,'REQUESTS_DISABLED')
+   assert.equal(calls.length,2)
+   process.env.B3_MOBILE_WS_ENABLED='false'
+   assert.equal((await readMobileInteraction(token,xid,{wsReadOnly:true})).errorCode,'REQUESTS_DISABLED')
+   assert.equal(calls.length,2)
+  })
+ }finally{
+  for(const [key,previousValue] of [['NODE_ENV',previous.node],['TUVERSO_LIVE_REQUESTS_ENABLED',previous.requests],['B3_MOBILE_WS_ENABLED',previous.ws],['TUVERSO_INTERACTIONS_TEST_URL',previous.target]]){
+   if(previousValue===undefined)delete process.env[key]
+   else process.env[key]=previousValue
+  }
+ }
+})
