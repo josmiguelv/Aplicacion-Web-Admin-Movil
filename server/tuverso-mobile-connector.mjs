@@ -105,8 +105,12 @@ function sanitizedData(kind,json){
  }
  return null
 }
-async function perform(token,kind,path,{method='GET',requestBody,idempotencyKey}={}){
- if(!mode())return {ok:false,errorCode:'REQUESTS_DISABLED',httpStatus:null}
+async function perform(token,kind,path,{method='GET',requestBody,idempotencyKey,wsReadOnly=false}={}){
+ // WebSocket notifications may query authenticated TU VERSO state/events without
+ // enabling the REST create/message/payment/close operations.
+ const allowedWsRead=wsReadOnly===true&&process.env.B3_MOBILE_WS_ENABLED==='true'&&
+  method==='GET'&&['read','events'].includes(kind)
+ if(!mode()&&!allowedWsRead)return {ok:false,errorCode:'REQUESTS_DISABLED',httpStatus:null}
  if(!normalizeTuVersoCredential(token))return {ok:false,errorCode:'CREDENTIAL_INVALID',httpStatus:null}
  const endpoint=new URL(authorizedTarget()+path)
  const controller=new AbortController()
@@ -139,21 +143,21 @@ export async function createMobileInteraction(token,binding,input){
    externalReference:b.externalReference,summary:b.summary,
     ...(b.customer?{customer:b.customer}:{})}})
 }
-export async function readMobileInteraction(token,interactionId){
+export async function readMobileInteraction(token,interactionId,{wsReadOnly=false}={}){
  if(!id(interactionId))throw Error('TUVERSO_INTERACTION_INVALID')
- return perform(token,'read','/api/v1/interactions/'+interactionId)
+ return perform(token,'read','/api/v1/interactions/'+interactionId,{wsReadOnly})
 }
 export async function readMobileInteractionMessages(token,interactionId){
  if(!id(interactionId))throw Error('TUVERSO_INTERACTION_INVALID')
  return perform(token,'conversation','/api/v1/conversations/'+interactionId+'?limit=100')
 }
-export async function pollMobileInteractionEvents(token,{after=null,limit=50}={}){
+export async function pollMobileInteractionEvents(token,{after=null,limit=50,wsReadOnly=false}={}){
  if(after!==null&&!id(after)||!Number.isInteger(limit)||limit<1||limit>100)
   throw Error('TUVERSO_CURSOR_INVALID')
  const url=new URL('/api/v1/interactions/events',TUVERSO_BASE)
  if(after)url.searchParams.set('after',after)
  url.searchParams.set('limit',String(limit))
- return perform(token,'events',url.pathname+url.search)
+ return perform(token,'events',url.pathname+url.search,{wsReadOnly})
 }
 // Mirrors TU VERSO PRE-F2/07: a FORM has no extra free-text body or buttons.
 function validMobileForm(form){
