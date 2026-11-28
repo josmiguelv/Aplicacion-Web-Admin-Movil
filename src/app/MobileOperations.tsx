@@ -147,19 +147,53 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
 
  const [activeArea,setActiveArea]=useState<'overview'|'local'|'stores'|'reservations'|'products'|'vacancies'|'promotions'|'payments'|'settings'|'commercial-notifications'|'publish'|'surveys'>('overview')
  const [areaHistory,setAreaHistory]=useState<Array<typeof activeArea>>([])
+ type NavSnapshot={tenantId:string;area:typeof activeArea;trail:Array<typeof activeArea>;storeId:string;focus:typeof storeFocus}
+ const navSnapshot=useRef<NavSnapshot>({tenantId,area:activeArea,trail:areaHistory,storeId:selectedStoreId,focus:storeFocus})
+ const pendingBack=useRef(false)
+ const NAV_KEY='__integraAdminModuleV1'
+ navSnapshot.current={tenantId,area:activeArea,trail:areaHistory,storeId:selectedStoreId,focus:storeFocus}
  const canLeaveArea=()=>activeArea!=='stores'||!hasUnsavedStoreChanges||
   window.confirm('Tienes cambios sin guardar en el local. ¿Quieres salir sin guardarlos?')
- const chooseArea=(area:typeof activeArea)=>{
+ // Save actual internal steps in the browser history, retaining the same canonical URL.
+ const chooseArea=(area:typeof activeArea,storeId=selectedStoreId,focus=storeFocus)=>{
   if(area===activeArea||!canLeaveArea())return
-  setAreaHistory(previous=>[...previous,activeArea])
-  setActiveArea(area);setSavedArea('');setStoreSavedNotice(false);setError('');setMessage('')
+  const trail=[...areaHistory,activeArea]
+  window.history.pushState({...window.history.state,[NAV_KEY]:{tenantId,area,trail,storeId,focus}},'',window.location.href)
+  setAreaHistory(trail);setActiveArea(area)
+  setSavedArea('');setStoreSavedNotice(false);setError('');setMessage('')
  }
  const goBack=()=>{
   if(!canLeaveArea())return
-  const previous=areaHistory.length?areaHistory[areaHistory.length-1]:'overview'
-  setAreaHistory(items=>items.slice(0,-1))
-  setActiveArea(previous);setSavedArea('');setStoreSavedNotice(false);setError('');setMessage('')
+  if(areaHistory.length===0)return
+  pendingBack.current=true
+  window.history.back()
  }
+ // Browser back/forward must follow exactly the same card trail as the in-app back button.
+ useEffect(()=>{
+  if(!tenantId)return
+  const root:NavSnapshot={tenantId,area:'overview',trail:[],storeId:'',focus:'details'}
+  const existing=window.history.state?.[NAV_KEY] as NavSnapshot|undefined
+  if(!existing||existing.tenantId!==tenantId)
+   window.history.replaceState({...window.history.state,[NAV_KEY]:root},'',window.location.href)
+  const onPopState=(event:PopStateEvent)=>{
+   const target=event.state?.[NAV_KEY] as NavSnapshot|undefined
+   if(!target||target.tenantId!==tenantId)return
+   const current=navSnapshot.current
+   const approved=pendingBack.current
+   pendingBack.current=false
+   if(!approved&&current.area==='stores'&&hasUnsavedStoreChanges&&
+      !window.confirm('Tienes cambios sin guardar en el local. ¿Quieres salir sin guardarlos?')){
+    window.history.pushState({...window.history.state,[NAV_KEY]:current},'',window.location.href)
+    return
+   }
+   setActiveArea(target.area);setAreaHistory(target.trail)
+   setSelectedStoreId(target.storeId);setStoreFocus(target.focus)
+   if(target.storeId){setReservationStoreId(target.storeId);setPaymentStore(target.storeId)}
+   setSavedArea('');setStoreSavedNotice(false);setError('');setMessage('')
+  }
+  window.addEventListener('popstate',onPopState)
+  return ()=>window.removeEventListener('popstate',onPopState)
+ },[tenantId,hasUnsavedStoreChanges])
  const previousArea=areaHistory.length?areaHistory[areaHistory.length-1]:'overview'
  const previousAreaLabel=previousArea==='local'&&selectedStoreId
   ?'Volver a la sede'
@@ -328,13 +362,13 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
  const storeEditorValue=(s:StoreRow)=>({id:s.id,code:s.code,name:s.name,address:s.address,latitude:s.latitude===null?'':String(s.latitude),longitude:s.longitude===null?'':String(s.longitude),radiusKm:s.radius_km===null?'':String(s.radius_km),deliveryRatePerKmPen:s.delivery_rate_per_km_pen===null?'':String(s.delivery_rate_per_km_pen),deliveryFeePen:s.delivery_fee_pen===null?'':String(s.delivery_fee_pen),deliveryPreparationMinutes:s.delivery_preparation_minutes==null?'':String(s.delivery_preparation_minutes),pickupPreparationMinutes:s.pickup_preparation_minutes==null?'':String(s.pickup_preparation_minutes),deliveryPricingMode:s.delivery_pricing_mode||'PER_KM' as 'PER_KM'|'FIXED',active:s.active,delivery_enabled:s.delivery_enabled,pickup_enabled:s.pickup_enabled,dine_in_enabled:s.dine_in_enabled,consultOrderAvailability:s.consult_order_availability===true,openingHours:s.opening_hours||{}})
  const enterLocal=(s:StoreRow)=>{
   if(activeArea==='stores'&&hasUnsavedStoreChanges&&!window.confirm('Hay cambios sin guardar. ¿Quieres salir sin guardarlos?'))return
-  setSelectedStoreId(s.id);setReservationStoreId(s.id);setPaymentStore(s.id);chooseArea('local')
+  setSelectedStoreId(s.id);setReservationStoreId(s.id);setPaymentStore(s.id);chooseArea('local',s.id)
  }
  const enterLocalModule=(area:'stores'|'reservations'|'payments',focus:'details'|'hours'|'delivery'|'pickup'='details')=>{
   if(!selectedStore)return
   setReservationStoreId(selectedStore.id);setPaymentStore(selectedStore.id)
   if(area==='stores'){setStoreFocus(focus);selectStoreForEditing(storeEditorValue(selectedStore))}
-  chooseArea(area)
+  chooseArea(area,selectedStore.id,focus)
  }
  useEffect(()=>{
   if(activeArea==='stores'&&storeEditorOpen){
