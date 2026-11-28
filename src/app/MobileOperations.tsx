@@ -150,6 +150,7 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
  type NavSnapshot={tenantId:string;area:typeof activeArea;trail:Array<typeof activeArea>;storeId:string;focus:typeof storeFocus}
  const navSnapshot=useRef<NavSnapshot>({tenantId,area:activeArea,trail:areaHistory,storeId:selectedStoreId,focus:storeFocus})
  const pendingBack=useRef(false)
+ const restoredTenant=useRef('')
  const NAV_KEY='__integraAdminModuleV1'
  navSnapshot.current={tenantId,area:activeArea,trail:areaHistory,storeId:selectedStoreId,focus:storeFocus}
  const canLeaveArea=()=>activeArea!=='stores'||!hasUnsavedStoreChanges||
@@ -175,6 +176,12 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
   const existing=window.history.state?.[NAV_KEY] as NavSnapshot|undefined
   if(!existing||existing.tenantId!==tenantId)
    window.history.replaceState({...window.history.state,[NAV_KEY]:root},'',window.location.href)
+  else if(restoredTenant.current!==tenantId){
+   setActiveArea(existing.area);setAreaHistory(existing.trail)
+   setSelectedStoreId(existing.storeId);setStoreFocus(existing.focus)
+   if(existing.storeId){setReservationStoreId(existing.storeId);setPaymentStore(existing.storeId)}
+  }
+  restoredTenant.current=tenantId
   const onPopState=(event:PopStateEvent)=>{
    const target=event.state?.[NAV_KEY] as NavSnapshot|undefined
    if(!target||target.tenantId!==tenantId)return
