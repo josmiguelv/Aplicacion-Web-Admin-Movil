@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft, ArrowRight, Bike, Building2, CalendarDays, Check, Clock3, Copy, CreditCard, MapPin, Package, Send, ShoppingBag, Store, Smartphone, Tag, Settings2, Bell, Star } from 'lucide-react'
 import {SurveyModule,type SurveySummaryEntry} from './SurveyModule'
+import {useLocation,useNavigate} from 'react-router-dom'
+import {readAdminModuleRoute,writeAdminModuleRoute,parentAdminModuleRoute,type AdminArea,type AdminModuleRoute} from './admin-module-route.mjs'
 
 type Session = { role: 'SUPER_ADMIN' | 'TENANT_ADMIN'; tenantId: string | null }
 type Tenant = { id: string; name: string; active: boolean }
@@ -36,6 +38,8 @@ async function api<T>(path: string, method: 'GET'|'POST'|'PUT'='GET', data?:unkn
 }
 
 export default function MobileOperations({ embeddedSession, scopedTenantId }: { embeddedSession?: Session; scopedTenantId?: string } = {}){
+ const location=useLocation()
+ const navigate=useNavigate()
  const [session,setSession]=useState<Session|null>(embeddedSession??null)
  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[message,setMessage]=useState('')
  const [tenants,setTenants]=useState<Tenant[]>([]),[tenantId,setTenantId]=useState(scopedTenantId??embeddedSession?.tenantId??''),[companyName,setCompanyName]=useState('')
@@ -145,62 +149,53 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
  },[message,savedArea,storeSavedNotice])
  useEffect(()=>()=>clearToastTimers(),[])
 
- const [activeArea,setActiveArea]=useState<'overview'|'local'|'stores'|'reservations'|'products'|'vacancies'|'promotions'|'payments'|'settings'|'commercial-notifications'|'publish'|'surveys'>('overview')
- const [areaHistory,setAreaHistory]=useState<Array<typeof activeArea>>([])
- type NavSnapshot={tenantId:string;area:typeof activeArea;trail:Array<typeof activeArea>;storeId:string;focus:typeof storeFocus}
- const navSnapshot=useRef<NavSnapshot>({tenantId,area:activeArea,trail:areaHistory,storeId:selectedStoreId,focus:storeFocus})
- const pendingBack=useRef(false)
- const restoredTenant=useRef('')
- const NAV_KEY='__integraAdminModuleV1'
+ const [activeArea,setActiveArea]=useState<AdminArea>('overview')
+ const [areaHistory,setAreaHistory]=useState<AdminArea[]>([])
+ const navSnapshot=useRef<AdminModuleRoute>({tenantId,area:activeArea,trail:areaHistory,storeId:selectedStoreId,focus:storeFocus})
  navSnapshot.current={tenantId,area:activeArea,trail:areaHistory,storeId:selectedStoreId,focus:storeFocus}
  const canLeaveArea=()=>activeArea!=='stores'||!hasUnsavedStoreChanges||
   window.confirm('Tienes cambios sin guardar en el local. ¿Quieres salir sin guardarlos?')
- // Save actual internal steps in the browser history, retaining the same canonical URL.
- const chooseArea=(area:typeof activeArea,storeId=selectedStoreId,focus=storeFocus)=>{
+ // BrowserRouter owns native Back/Forward; every card gets a real same-origin history entry.
+ const chooseArea=(area:AdminArea,storeId=selectedStoreId,focus=storeFocus)=>{
   if(area===activeArea||!canLeaveArea())return
-  const trail=[...areaHistory,activeArea]
-  window.history.pushState({...window.history.state,[NAV_KEY]:{tenantId,area,trail,storeId,focus}},'',window.location.href)
-  setAreaHistory(trail);setActiveArea(area)
+  const next:AdminModuleRoute={tenantId,area,trail:[...areaHistory,activeArea],storeId,focus}
+  navigate({pathname:location.pathname,search:writeAdminModuleRoute(location.search,next)},{
+   state:{...location.state,integraInternalStep:true}
+  })
+  setAreaHistory(next.trail);setActiveArea(area)
   setSavedArea('');setStoreSavedNotice(false);setError('');setMessage('')
  }
  const goBack=()=>{
-  if(!canLeaveArea())return
-  if(areaHistory.length===0)return
-  pendingBack.current=true
-  window.history.back()
+  if(!canLeaveArea()||activeArea==='overview')return
+  // A pasted deep link has no internal predecessor; never send its Back button to an external URL.
+  if(location.state?.integraInternalStep===true){
+   navigate(-1)
+  }else{
+   const previous=parentAdminModuleRoute(navSnapshot.current)
+   navigate({pathname:location.pathname,search:writeAdminModuleRoute(location.search,previous)},{
+    replace:true,state:{...location.state,integraInternalStep:false}
+   })
+  }
  }
- // Browser back/forward must follow exactly the same card trail as the in-app back button.
+ // Reconstruct the card, selected location and previous card from the actual browser URL.
+ // React Router receives browser Back/Forward events and triggers this effect.
  useEffect(()=>{
   if(!tenantId)return
-  const root:NavSnapshot={tenantId,area:'overview',trail:[],storeId:'',focus:'details'}
-  const existing=window.history.state?.[NAV_KEY] as NavSnapshot|undefined
-  if(!existing||existing.tenantId!==tenantId)
-   window.history.replaceState({...window.history.state,[NAV_KEY]:root},'',window.location.href)
-  else if(restoredTenant.current!==tenantId){
-   setActiveArea(existing.area);setAreaHistory(existing.trail)
-   setSelectedStoreId(existing.storeId);setStoreFocus(existing.focus)
-   if(existing.storeId){setReservationStoreId(existing.storeId);setPaymentStore(existing.storeId)}
+  const target=readAdminModuleRoute(location.search,tenantId)
+  const restored:AdminModuleRoute=target||{tenantId,area:'overview',trail:[],storeId:'',focus:'details'}
+  const current=navSnapshot.current
+  if(current.area==='stores'&&hasUnsavedStoreChanges&&restored.area!==current.area&&
+     !window.confirm('Tienes cambios sin guardar en el local. ¿Quieres salir sin guardarlos?')){
+   navigate({pathname:location.pathname,search:writeAdminModuleRoute(location.search,current)},{
+    replace:true,state:{...location.state,integraInternalStep:true}
+   })
+   return
   }
-  restoredTenant.current=tenantId
-  const onPopState=(event:PopStateEvent)=>{
-   const target=event.state?.[NAV_KEY] as NavSnapshot|undefined
-   if(!target||target.tenantId!==tenantId)return
-   const current=navSnapshot.current
-   const approved=pendingBack.current
-   pendingBack.current=false
-   if(!approved&&current.area==='stores'&&hasUnsavedStoreChanges&&
-      !window.confirm('Tienes cambios sin guardar en el local. ¿Quieres salir sin guardarlos?')){
-    window.history.pushState({...window.history.state,[NAV_KEY]:current},'',window.location.href)
-    return
-   }
-   setActiveArea(target.area);setAreaHistory(target.trail)
-   setSelectedStoreId(target.storeId);setStoreFocus(target.focus)
-   if(target.storeId){setReservationStoreId(target.storeId);setPaymentStore(target.storeId)}
-   setSavedArea('');setStoreSavedNotice(false);setError('');setMessage('')
-  }
-  window.addEventListener('popstate',onPopState)
-  return ()=>window.removeEventListener('popstate',onPopState)
- },[tenantId,hasUnsavedStoreChanges])
+  setActiveArea(restored.area);setAreaHistory(restored.trail)
+  setSelectedStoreId(restored.storeId);setStoreFocus(restored.focus)
+  if(restored.storeId){setReservationStoreId(restored.storeId);setPaymentStore(restored.storeId)}
+  setSavedArea('');setStoreSavedNotice(false);setError('');setMessage('')
+ },[tenantId,location.search])
  const previousArea=areaHistory.length?areaHistory[areaHistory.length-1]:'overview'
  const previousAreaLabel=previousArea==='local'&&selectedStoreId
   ?'Volver a la sede'
@@ -516,11 +511,11 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
    {toast&&<div className={`ops-floating-toast${toast.closing?' ops-floating-toast--leaving':''}`} role="status" aria-live="polite" aria-atomic="true">
     <Check size={17} aria-hidden="true"/><span>{toast.text}</span>
    </div>}
-  {session.role==='SUPER_ADMIN'&&!embeddedSession&&<section className="ops-panel"><h2><Building2 size={19}/> Empresas</h2><div className="ops-inline"><select value={tenantId} onChange={e=>{setTenantId(e.target.value);setSelectedStoreId('');setAreaHistory([]);setActiveArea('overview')}} aria-label="Empresa seleccionada"><option value="">Selecciona una empresa</option>{tenants.map(t=><option value={t.id} key={t.id}>{t.name}</option>)}</select><input placeholder="Nueva empresa" value={companyName} onChange={e=>setCompanyName(e.target.value)}/><button className="button button-secondary" disabled={!companyName.trim()||loading} onClick={()=>void act(async()=>{const created=await api<Tenant>('/api/admin/tenants','POST',{name:companyName});setTenants(v=>[...v,created]);setTenantId(created.id);setSelectedStoreId('');setAreaHistory([]);setActiveArea('overview');setCompanyName('');setMessage('Empresa creada. Debes crear sus usuarios y registrar su aplicación.')})}>Crear empresa</button></div><p className="ops-hint">Cada administrador de empresa tiene permisos limitados a su tenant. Las cuentas deben crearse desde el endpoint autorizado de superadministración.</p></section>}
+  {session.role==='SUPER_ADMIN'&&!embeddedSession&&<section className="ops-panel"><h2><Building2 size={19}/> Empresas</h2><div className="ops-inline"><select value={tenantId} onChange={e=>{setTenantId(e.target.value);setSelectedStoreId('');setAreaHistory([]);setActiveArea('overview');navigate({pathname:location.pathname,search:writeAdminModuleRoute(location.search,{tenantId:e.target.value||tenantId,area:'overview',trail:[],storeId:'',focus:'details'})},{replace:true})}} aria-label="Empresa seleccionada"><option value="">Selecciona una empresa</option>{tenants.map(t=><option value={t.id} key={t.id}>{t.name}</option>)}</select><input placeholder="Nueva empresa" value={companyName} onChange={e=>setCompanyName(e.target.value)}/><button className="button button-secondary" disabled={!companyName.trim()||loading} onClick={()=>void act(async()=>{const created=await api<Tenant>('/api/admin/tenants','POST',{name:companyName});setTenants(v=>[...v,created]);setTenantId(created.id);setSelectedStoreId('');setAreaHistory([]);setActiveArea('overview');navigate({pathname:location.pathname,search:writeAdminModuleRoute(location.search,{tenantId:created.id,area:'overview',trail:[],storeId:'',focus:'details'})},{replace:true});setCompanyName('');setMessage('Empresa creada. Debes crear sus usuarios y registrar su aplicación.')})}>Crear empresa</button></div><p className="ops-hint">Cada administrador de empresa tiene permisos limitados a su tenant. Las cuentas deben crearse desde el endpoint autorizado de superadministración.</p></section>}
   {tenantId&&<>
 
   {activeArea==='overview'&&<section className="ops-workspace" aria-label="Locales de la empresa">
-   <div className="ops-workspace-head"><div><p className="eyebrow">SELECCIONA UNA SEDE</p><h2>Locales de la empresa</h2><p>Las tarjetas muestran servicios habilitados por el administrador; la recepción real depende del agente disponible en TU VERSO.</p></div><button className="button button-primary" onClick={()=>{setSelectedStoreId('');setStoreFocus('details');selectStoreForEditing(emptyStore());chooseArea('stores')}}>+ Nuevo local</button></div>
+   <div className="ops-workspace-head"><div><p className="eyebrow">SELECCIONA UNA SEDE</p><h2>Locales de la empresa</h2><p>Las tarjetas muestran servicios habilitados por el administrador; la recepción real depende del agente disponible en TU VERSO.</p></div><button className="button button-primary" onClick={()=>{setSelectedStoreId('');setStoreFocus('details');selectStoreForEditing(emptyStore());chooseArea('stores','','details')}}>+ Nuevo local</button></div>
    {moduleWarnings.length>0&&<p role="status" className="ops-global-note">Algunos módulos no pudieron cargar: {moduleWarnings.join(', ')}. Puedes consultar tus locales mientras se corrige el módulo afectado.</p>}
    <div className="ops-local-grid">{!storesLoaded?<div className="ops-panel" role="status">No se pudo completar la carga de locales. No significa que se hayan eliminado; revisa el error del servidor.</div>:stores.length===0?<div className="ops-panel">Todavía no hay locales registrados.</div>:stores.map(local=><button type="button" className="ops-local-card" key={local.id} onClick={()=>enterLocal(local)}><span className="ops-card-icon"><Store size={23}/></span><span className="ops-card-status" data-enabled={local.active}>{local.active?'Activo':'Inactivo'}</span><strong>{local.name}</strong><span className="ops-card-address"><MapPin size={14}/>{local.address||'Dirección sin configurar'}</span><span className="ops-card-tags"><span data-on={local.delivery_enabled}>Delivery {local.delivery_enabled?'· Sí':'· No'}</span><span data-on={local.pickup_enabled}>Recojo {local.pickup_enabled?'· Sí':'· No'}</span><span data-on={reservationFlags[local.id]===true}>Reserva {reservationFlags[local.id]===undefined?'· Consultando':reservationFlags[local.id]===null?'· Sin datos':reservationFlags[local.id]?'· Sí':'· No'}</span></span><span className="ops-survey-store-score"><Star size={16} aria-hidden="true"/>{surveySummary?.[local.id]?
  <><strong>{surveySummary[local.id].average.toFixed(1)} / 5</strong><small>({surveySummary[local.id].total} {surveySummary[local.id].total===1?'encuesta':'encuestas'})</small></>
