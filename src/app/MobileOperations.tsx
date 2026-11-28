@@ -146,22 +146,36 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
  useEffect(()=>()=>clearToastTimers(),[])
 
  const [activeArea,setActiveArea]=useState<'overview'|'local'|'stores'|'reservations'|'products'|'vacancies'|'promotions'|'payments'|'settings'|'commercial-notifications'|'publish'|'surveys'>('overview')
+ const [areaHistory,setAreaHistory]=useState<Array<typeof activeArea>>([])
+ const canLeaveArea=()=>activeArea!=='stores'||!hasUnsavedStoreChanges||
+  window.confirm('Tienes cambios sin guardar en el local. ¿Quieres salir sin guardarlos?')
  const chooseArea=(area:typeof activeArea)=>{
-  if(area===activeArea)return
-  if(activeArea==='stores'&&hasUnsavedStoreChanges&&!window.confirm('Tienes cambios sin guardar en el local. ¿Quieres salir sin guardarlos?'))return
+  if(area===activeArea||!canLeaveArea())return
+  setAreaHistory(previous=>[...previous,activeArea])
   setActiveArea(area);setSavedArea('');setStoreSavedNotice(false);setError('');setMessage('')
  }
+ const goBack=()=>{
+  if(!canLeaveArea())return
+  const previous=areaHistory.length?areaHistory[areaHistory.length-1]:'overview'
+  setAreaHistory(items=>items.slice(0,-1))
+  setActiveArea(previous);setSavedArea('');setStoreSavedNotice(false);setError('');setMessage('')
+ }
+ const previousArea=areaHistory.length?areaHistory[areaHistory.length-1]:'overview'
+ const previousAreaLabel=previousArea==='local'&&selectedStoreId
+  ?'Volver a la sede'
+  :previousArea==='overview'?'Volver a empresas y locales':'Volver a la pantalla anterior'
+
  const requestPublication=(label:string,target:'catalog'|'notice'='catalog')=>setPublicationPrompt({label,target})
  const confirmPublication=async()=>{
   if(!publicationPrompt||publishingPrompt)return
   const target=publicationPrompt.target
   if(target==='notice'){
-   setPublicationPrompt(null);setActiveArea('commercial-notifications')
+   setPublicationPrompt(null);chooseArea('commercial-notifications')
    setMessage('Selecciona «Publicar» en el aviso guardado. Los avisos comerciales tienen publicación independiente del catálogo.')
    return
   }
   if(!appId.trim()||!registeredAppIds.includes(appId.trim())){
-   setPublicationPrompt(null);setActiveArea('publish')
+   setPublicationPrompt(null);chooseArea('publish')
    setMessage('Selecciona una aplicación registrada para esta empresa y pulsa «Publicar cambios».')
    return
   }
@@ -461,7 +475,7 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
    {toast&&<div className={`ops-floating-toast${toast.closing?' ops-floating-toast--leaving':''}`} role="status" aria-live="polite" aria-atomic="true">
     <Check size={17} aria-hidden="true"/><span>{toast.text}</span>
    </div>}
-  {session.role==='SUPER_ADMIN'&&!embeddedSession&&<section className="ops-panel"><h2><Building2 size={19}/> Empresas</h2><div className="ops-inline"><select value={tenantId} onChange={e=>{setTenantId(e.target.value);setSelectedStoreId('');setActiveArea('overview')}} aria-label="Empresa seleccionada"><option value="">Selecciona una empresa</option>{tenants.map(t=><option value={t.id} key={t.id}>{t.name}</option>)}</select><input placeholder="Nueva empresa" value={companyName} onChange={e=>setCompanyName(e.target.value)}/><button className="button button-secondary" disabled={!companyName.trim()||loading} onClick={()=>void act(async()=>{const created=await api<Tenant>('/api/admin/tenants','POST',{name:companyName});setTenants(v=>[...v,created]);setTenantId(created.id);setSelectedStoreId('');setActiveArea('overview');setCompanyName('');setMessage('Empresa creada. Debes crear sus usuarios y registrar su aplicación.')})}>Crear empresa</button></div><p className="ops-hint">Cada administrador de empresa tiene permisos limitados a su tenant. Las cuentas deben crearse desde el endpoint autorizado de superadministración.</p></section>}
+  {session.role==='SUPER_ADMIN'&&!embeddedSession&&<section className="ops-panel"><h2><Building2 size={19}/> Empresas</h2><div className="ops-inline"><select value={tenantId} onChange={e=>{setTenantId(e.target.value);setSelectedStoreId('');setAreaHistory([]);setActiveArea('overview')}} aria-label="Empresa seleccionada"><option value="">Selecciona una empresa</option>{tenants.map(t=><option value={t.id} key={t.id}>{t.name}</option>)}</select><input placeholder="Nueva empresa" value={companyName} onChange={e=>setCompanyName(e.target.value)}/><button className="button button-secondary" disabled={!companyName.trim()||loading} onClick={()=>void act(async()=>{const created=await api<Tenant>('/api/admin/tenants','POST',{name:companyName});setTenants(v=>[...v,created]);setTenantId(created.id);setSelectedStoreId('');setAreaHistory([]);setActiveArea('overview');setCompanyName('');setMessage('Empresa creada. Debes crear sus usuarios y registrar su aplicación.')})}>Crear empresa</button></div><p className="ops-hint">Cada administrador de empresa tiene permisos limitados a su tenant. Las cuentas deben crearse desde el endpoint autorizado de superadministración.</p></section>}
   {tenantId&&<>
 
   {activeArea==='overview'&&<section className="ops-workspace" aria-label="Locales de la empresa">
@@ -482,7 +496,7 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
    </div>
   </section>}
   {activeArea==='local'&&selectedStore&&<section className="ops-workspace" aria-label={'Configuración de '+selectedStore.name}>
-    <div className="ops-local-head"><button type="button" className="ops-back" onClick={()=>chooseArea('overview')}><ArrowLeft size={16}/> Todos los locales</button><div className="ops-local-title"><span className="ops-card-icon"><Store size={25}/></span><div><p className="eyebrow">CONFIGURANDO LOCAL</p><h2>{selectedStore.name}</h2><p><MapPin size={14}/> {selectedStore.address||'Dirección sin configurar'}</p></div><span className="ops-card-status" data-enabled={selectedStore.active}>{selectedStore.active?'Activo':'Inactivo'}</span></div></div>
+    <div className="ops-local-head"><button type="button" className="ops-back" onClick={goBack}><ArrowLeft size={16}/> Todos los locales</button><div className="ops-local-title"><span className="ops-card-icon"><Store size={25}/></span><div><p className="eyebrow">CONFIGURANDO LOCAL</p><h2>{selectedStore.name}</h2><p><MapPin size={14}/> {selectedStore.address||'Dirección sin configurar'}</p></div><span className="ops-card-status" data-enabled={selectedStore.active}>{selectedStore.active?'Activo':'Inactivo'}</span></div></div>
     <div className="ops-workspace-head"><div><h2>Configuración de esta sede</h2><p>Selecciona una tarjeta. Las opciones de sede editan este local; las tarjetas marcadas «Compartida» administran toda la empresa.</p></div></div>
     <div className="ops-module-grid">{([
      {title:'Datos y ubicación',subtitle:'Dirección, GPS y estado del local',icon:MapPin,focus:'details',action:'stores',on:true},
@@ -507,7 +521,7 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
     </div>
     <p className="ops-global-note">Las tarjetas marcadas como compartidas abren formularios generales de la empresa; aún no realizan cambios exclusivos en este local. La personalización por sede requiere API y persistencia adicionales.</p>
    </section>}
-  {!['overview','local'].includes(activeArea)&&<div className="ops-context-bar"><button type="button" className="ops-back" onClick={()=>chooseArea(selectedStore&&['stores','reservations','payments','surveys'].includes(activeArea)?'local':'overview')}><ArrowLeft size={16}/> {selectedStore&&['stores','reservations','payments','surveys'].includes(activeArea)?'Volver a '+selectedStore.name:'Volver a empresas y locales'}</button><span>{selectedStore&&['stores','reservations','payments','surveys'].includes(activeArea)?'Local: '+selectedStore.name:'Configuración general de la empresa · todas las sedes'}</span></div>}
+  {!['overview','local'].includes(activeArea)&&<div className="ops-context-bar"><button type="button" className="ops-back" onClick={goBack}><ArrowLeft size={16}/> {previousArea==='local'&&selectedStore?'Volver a '+selectedStore.name:previousAreaLabel}</button><span>{selectedStore&&['stores','reservations','payments','surveys'].includes(activeArea)?'Local: '+selectedStore.name:'Configuración general de la empresa · todas las sedes'}</span></div>}
   {activeArea==='settings'&&session.role==='SUPER_ADMIN'&&!embeddedSession&&<section className="ops-panel"><h2>Acceso del administrador de empresa</h2><p>Solo el superadministrador puede crear credenciales para el tenant seleccionado.</p><div className="ops-inline"><input type="email" placeholder="Correo del administrador" value={newTenantEmail} onChange={e=>setNewTenantEmail(e.target.value)}/><input type="password" placeholder="Contraseña segura (mín. 14)" value={newTenantPassword} onChange={e=>setNewTenantPassword(e.target.value)}/><button className="button button-secondary" disabled={loading} onClick={()=>void act(async()=>{await api(`/api/admin/tenants/${tenantId}/users`,'POST',{email:newTenantEmail,password:newTenantPassword});setNewTenantPassword('');setNewTenantEmail('');setMessage('Administrador creado exclusivamente para esta empresa.')})}>Crear administrador</button></div></section>}
   {activeArea==='surveys'&&<SurveyModule tenantId={tenantId} isSuperAdmin={session.role==='SUPER_ADMIN'}
     stores={stores.map(item=>({id:item.id,name:item.name}))} initialStoreId={selectedStoreId}/>}
