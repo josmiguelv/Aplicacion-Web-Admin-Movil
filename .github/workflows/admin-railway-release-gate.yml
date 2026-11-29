@@ -46,6 +46,8 @@ jobs:
           node --test server/mobile-interaction-ws.test.mjs
           node --test server/tuverso-mobile-connector.test.mjs
           node --test server/tenant-order-acceptance.test.mjs
+          node --test server/mobile-order-availability.test.mjs
+          node --test --test-name-pattern='timeout|acceptance' server/mobile-tuverso-routes.test.mjs
           node --test server/admin-web-security.test.mjs
           node --test server/admin-change-password.test.mjs
           node --test server/store-required-fields.test.mjs
