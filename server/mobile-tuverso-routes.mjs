@@ -153,8 +153,12 @@ function throttled(req){
  if(++current.count>max)throw fail(429,'Demasiadas solicitudes; vuelve a intentarlo más tarde')
 }
 function publicStore(payload,storeId){
+ // Published catalog binds this exact app to this store. Operational availability
+ // comes from the current tenant-scoped stores row, NOT the cached flag stored
+ // at the last publication. Otherwise a newly enabled store falsely returns 409.
  const store=payload?.stores?.find(store=>store.id===storeId)
- if(!store||store.active===false||store.consultOrderAvailability!==true)throw fail(409,'La sede no está habilitada para consultar atención')
+ if(!store)throw fail(409,'La sede no figura en el catálogo publicado de esta aplicación')
+ if(store.active===false)throw fail(409,'La sede está inactiva en el catálogo publicado')
  return store
 }
 function authorizedHour(store,storeOpen){
