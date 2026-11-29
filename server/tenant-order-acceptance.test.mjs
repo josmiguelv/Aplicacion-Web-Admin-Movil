@@ -45,7 +45,7 @@ test('direct order captures deadline and never times out if accepted before dead
    snapshot={started_at:started,acceptance_minutes:args[5]}
    return {rows:[snapshot]}
   }
-  if(sql.startsWith('SELECT started_at,acceptance_minutes'))return {rows:snapshot?[snapshot]:[]}
+  if(sql.startsWith('SELECT started_at,acceptance_minutes'))return {rows:args[4]===identity.accessHash&&snapshot?[snapshot]:[]}
   throw Error('Unexpected SQL: '+sql)
  }}
  await recordInteractionAcceptance(pool,identity)
@@ -59,7 +59,7 @@ test('direct order captures deadline and never times out if accepted before dead
  assert.equal((await interactionAcceptanceStatus(pool,identity,accepted,late)).expired,false)
  const tooLate=[{direction:'OUTBOUND',text:'Aceptado',createdAt:'2026-11-28T12:02:01Z'}]
  assert.equal((await interactionAcceptanceStatus(pool,identity,tooLate,late)).expired,true)
- assert.equal((await interactionAcceptanceStatus(pool,{...identity,accessHash:'b'.repeat(64)},[],late)).enabled,true)
+ assert.equal((await interactionAcceptanceStatus(pool,{...identity,accessHash:'b'.repeat(64)},[],late)).enabled,false)
 })
 
 test('disabled interaction has no deadline',async()=>{
