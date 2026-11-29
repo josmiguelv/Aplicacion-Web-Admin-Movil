@@ -529,7 +529,7 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
  <><strong>{surveySummary[local.id].average.toFixed(1)} / 5</strong><small>({surveySummary[local.id].total} {surveySummary[local.id].total===1?'encuesta':'encuestas'})</small></>
  :surveySummaryError?'Encuestas no disponibles':surveySummary===null?'Consultando calificación…':'Sin encuestas'}</span><span className="ops-card-link">Configurar local <ArrowRight size={16}/></span></button>)}</div>
   </section>}
-  {(activeArea==='overview'||activeArea==='settings')&&<section className="ops-panel" aria-label="Tiempo de espera para pagar">
+  {activeArea==='overview'&&<section className="ops-panel" aria-label="Tiempo de espera para pagar">
     <h2><CreditCard size={19}/> Tiempo de espera para pagos</h2>
     <p className="ops-hint">Configuración general para todas las sedes de la empresa, independiente del tiempo de aceptación.</p>
     <label className="ops-check"><input type="checkbox" checked={paymentTimeEnabled}
@@ -547,7 +547,7 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
       setMessage('Tiempo de pago actualizado para toda la empresa; Android lo recibirá en el splash.')
      })}>Guardar tiempo de pago</button>
    </section>}
-   {(activeArea==='overview'||activeArea==='settings')&&<section className="ops-panel" aria-label="Tiempo de aceptación de pedidos inmediatos">
+   {activeArea==='overview'&&<section className="ops-panel" aria-label="Tiempo de aceptación de pedidos inmediatos">
     <h2><Clock3 size={19}/> Tiempo máximo de aceptación de pedidos inmediatos</h2>
     <p className="ops-hint">Configuración de empresa para todas sus sedes. El tiempo de pago y las reservas no cambian.</p>
     <label className="integration-check"><input type="checkbox" checked={orderAcceptance.enabled}
