@@ -64,7 +64,9 @@ jobs:
         run: |
           node --input-type=module -e "import pg from 'pg';const c=new pg.Client({connectionString:process.env.DATABASE_URL});await c.connect();try{await c.query('BEGIN');await c.query('DROP TABLE mobile_interaction_acceptance');await c.query('DROP TABLE tenant_order_acceptance_settings');await c.query(\"DELETE FROM admin_schema_migrations WHERE filename='025-tenant-order-acceptance-settings.sql'\");await c.query('COMMIT')}catch(e){await c.query('ROLLBACK');throw e}finally{await c.end()}"
           node scripts/apply-acceptance-settings-migration.mjs
+          node scripts/apply-acceptance-settings-migration.mjs 026-tenant-payment-auto-continue.sql
           node scripts/apply-acceptance-settings-migration.mjs
+          node scripts/apply-acceptance-settings-migration.mjs 026-tenant-payment-auto-continue.sql
       - name: Verify ledger, reject accidental second bootstrap
         run: |
           node --input-type=module -e "import pg from 'pg';const c=new pg.Client({connectionString:process.env.DATABASE_URL});await c.connect();const r=await c.query('SELECT count(*)::int AS n FROM admin_schema_migrations');if(r.rows[0].n!==25)process.exitCode=1;await c.end()"
