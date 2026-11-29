@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {test} from 'node:test'
 import {createMobileInteraction,readMobileInteraction,pollMobileInteractionEvents,
- sendMobileInteractionMessage,mobileInteractionMode} from './tuverso-mobile-connector.mjs'
+ sendMobileInteractionMessage,readMobileInteractionMessages,closeMobileInteractionCommunication,mobileInteractionMode} from './tuverso-mobile-connector.mjs'
 const token='tuverso_'+'a'.repeat(64)
 const binding={external_location_id:'sede-b3-001',purpose:'ORDER_REQUEST'}
 const input={customerExternalId:'cliente-externo-123',externalReference:'pedido-externo-789',
@@ -273,6 +273,51 @@ test('WebSocket read-only override permits GET status/events with writes disable
   for(const [key,previousValue] of [['NODE_ENV',previous.node],['TUVERSO_LIVE_REQUESTS_ENABLED',previous.requests],['B3_MOBILE_WS_ENABLED',previous.ws],['TUVERSO_INTERACTIONS_TEST_URL',previous.target]]){
    if(previousValue===undefined)delete process.env[key]
    else process.env[key]=previousValue
+  }
+ }
+})
+
+test('only read/verify/close are allowed with close flag while all order writes remain disabled',async()=>{
+ const previous={node:process.env.NODE_ENV,requests:process.env.TUVERSO_LIVE_REQUESTS_ENABLED,
+  close:process.env.TUVERSO_MOBILE_COMM_CLOSE_ENABLED,target:process.env.TUVERSO_INTERACTIONS_TEST_URL}
+ process.env.NODE_ENV='test'
+ process.env.TUVERSO_LIVE_REQUESTS_ENABLED='false'
+ process.env.TUVERSO_MOBILE_COMM_CLOSE_ENABLED='true'
+ process.env.TUVERSO_INTERACTIONS_TEST_URL='http://127.0.0.1/tuverso'
+ const eventId=randomUUID(),seen=[]
+ try{
+  await withFetch(async(url,options)=>{
+   seen.push({url:String(url),method:options.method})
+   assert.equal(options.headers.Authorization,'Bearer '+token)
+   if(options.method==='POST'){
+    assert.equal(String(url),'http://127.0.0.1/tuverso/api/v1/conversations/'+xid+'/close')
+    assert.equal(options.headers['Idempotency-Key'],eventId)
+    assert.deepEqual(JSON.parse(options.body),{version:1,type:'CONVERSATION_CLOSE',
+     interactionId:xid,eventId,reason:'FLOW_FINISHED'})
+    return ok({interactionId:xid,conversationId:xid,closed:true,replayed:false},200)
+   }
+   return new Response('',{status:401})
+  },async()=>{
+   assert.equal((await readMobileInteraction(token,xid)).errorCode,'REQUESTS_DISABLED')
+   assert.equal((await readMobileInteractionMessages(token,xid)).errorCode,'REQUESTS_DISABLED')
+   assert.equal((await closeMobileInteractionCommunication(token,xid,{eventId,reason:'FLOW_FINISHED'})).errorCode,'REQUESTS_DISABLED')
+   assert.equal(seen.length,0)
+   assert.equal((await readMobileInteraction(token,xid,{communicationCloseOnly:true})).httpStatus,401)
+   assert.equal((await readMobileInteractionMessages(token,xid,{communicationCloseOnly:true})).httpStatus,401)
+   const closed=await closeMobileInteractionCommunication(token,xid,{eventId,reason:'FLOW_FINISHED',communicationCloseOnly:true})
+   assert.equal(closed.ok,true)
+   assert.equal(closed.data.closed,true)
+   assert.deepEqual(seen.map(x=>x.method),['GET','GET','POST'])
+   assert.equal((await createMobileInteraction(token,binding,input)).errorCode,'REQUESTS_DISABLED')
+   assert.equal((await sendMobileInteractionMessage(token,xid,{idempotencyKey:eventId,text:'test'})).errorCode,'REQUESTS_DISABLED')
+   assert.equal(seen.length,3)
+   process.env.TUVERSO_MOBILE_COMM_CLOSE_ENABLED='false'
+   assert.equal((await closeMobileInteractionCommunication(token,xid,{eventId,communicationCloseOnly:true})).errorCode,'REQUESTS_DISABLED')
+   assert.equal(seen.length,3)
+  })
+ }finally{
+  for(const [name,val] of [['NODE_ENV',previous.node],['TUVERSO_LIVE_REQUESTS_ENABLED',previous.requests],['TUVERSO_MOBILE_COMM_CLOSE_ENABLED',previous.close],['TUVERSO_INTERACTIONS_TEST_URL',previous.target]]){
+   if(val===undefined)delete process.env[name];else process.env[name]=val
   }
  }
 })
