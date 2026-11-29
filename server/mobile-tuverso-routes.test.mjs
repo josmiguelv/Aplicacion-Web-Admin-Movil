@@ -1021,3 +1021,31 @@ test('TU VERSO close failure does not falsely confirm cancellation; retry keeps 
  assert.equal(ids.length,2)
  assert.equal(ids[0],ids[1])
 })
+
+test('independent close remains available with general TU VERSO requests disabled, no order writes',async()=>{
+ const id=randomUUID(),key=randomUUID()
+ const h=harness({requests:false,closeEnabled:true,decisionMessages:['En preparación','Pedido entregado']})
+ h.setReference('mobile:'+createHash('sha256').update([tenantA,appA,storeA,key].join(':')).digest('hex').slice(0,48))
+ const url='/api/v1/mobile/interactions/'+id
+ const args={headers:{'x-order-access-key':key},payload:{appId:appA,storeId:storeA,reason:'ORDER_DELIVERED'}}
+ const result=await h.call('POST',url+'/communication-close',args)
+ assert.equal(result.code,200)
+ assert.deepEqual(result.payload,{interactionId:id,communicationStatus:'CLOSED'})
+ assert.deepEqual(h.remote.map(x=>x.operation),['read','messages','close'])
+ assert.equal(h.remote[2].value.reason,'FLOW_FINISHED')
+ assert.equal(h.remote[2].value.communicationCloseOnly,true)
+ const ordinary=await h.call('GET',url+'/status',{headers:args.headers,payload:args.payload})
+ assert.equal(ordinary.code,503,'general REST status remains disabled')
+ const noAccess=await h.call('POST',url+'/communication-close',{
+  headers:{'x-order-access-key':randomUUID()},payload:args.payload})
+ assert.equal(noAccess.code,403)
+ assert.equal(h.remote.filter(x=>x.operation==='close').length,1)
+})
+test('independent close disabled flag rejects without contacting TU VERSO',async()=>{
+ const id=randomUUID(),key=randomUUID(),h=harness({requests:false,closeEnabled:false,decisionMessages:['Entregado']})
+ h.setReference('mobile:'+createHash('sha256').update([tenantA,appA,storeA,key].join(':')).digest('hex').slice(0,48))
+ const res=await h.call('POST','/api/v1/mobile/interactions/'+id+'/communication-close',{
+  headers:{'x-order-access-key':key},payload:{appId:appA,storeId:storeA,reason:'ORDER_DELIVERED'}})
+ assert.equal(res.code,503)
+ assert.equal(h.remote.length,0)
+})
