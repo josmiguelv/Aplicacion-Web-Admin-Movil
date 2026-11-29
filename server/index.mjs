@@ -1,3 +1,5 @@
+// One-shot, read-only diagnostic of known store IDs; temporary and removed after inspection.
+await import('../scripts/diagnose-nogales-availability-readonly.mjs')
 import {integrationRoutes} from './integrations.mjs'
 import {validatePromotionSchedule,promotionVisible} from './promotion-schedule.mjs'
 import {adminApiKeyRoutes,serviceCatalogRoute} from './service-api-keys.mjs'
