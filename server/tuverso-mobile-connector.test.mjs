@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {test} from 'node:test'
 import {createMobileInteraction,readMobileInteraction,pollMobileInteractionEvents,
- sendMobileInteractionMessage,mobileInteractionMode} from './tuverso-mobile-connector.mjs'
+ sendMobileInteractionMessage,readMobileInteractionMessages,closeMobileInteractionCommunication,mobileInteractionMode} from './tuverso-mobile-connector.mjs'
 const token='tuverso_'+'a'.repeat(64)
 const binding={external_location_id:'sede-b3-001',purpose:'ORDER_REQUEST'}
 const input={customerExternalId:'cliente-externo-123',externalReference:'pedido-externo-789',
