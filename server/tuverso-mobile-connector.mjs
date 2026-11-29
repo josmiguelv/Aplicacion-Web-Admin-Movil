@@ -105,12 +105,14 @@ function sanitizedData(kind,json){
  }
  return null
 }
-async function perform(token,kind,path,{method='GET',requestBody,idempotencyKey,wsReadOnly=false}={}){
+async function perform(token,kind,path,{method='GET',requestBody,idempotencyKey,wsReadOnly=false,communicationCloseOnly=false}={}){
  // WebSocket notifications may query authenticated TU VERSO state/events without
  // enabling the REST create/message/payment/close operations.
  const allowedWsRead=wsReadOnly===true&&process.env.B3_MOBILE_WS_ENABLED==='true'&&
   method==='GET'&&['read','events'].includes(kind)
- if(!mode()&&!allowedWsRead)return {ok:false,errorCode:'REQUESTS_DISABLED',httpStatus:null}
+ const allowedClose=communicationCloseOnly===true&&process.env.TUVERSO_MOBILE_COMM_CLOSE_ENABLED==='true'&&
+  ((method==='GET'&&['read','conversation'].includes(kind))||(method==='POST'&&kind==='close'))
+ if(!mode()&&!allowedWsRead&&!allowedClose)return {ok:false,errorCode:'REQUESTS_DISABLED',httpStatus:null}
  if(!normalizeTuVersoCredential(token))return {ok:false,errorCode:'CREDENTIAL_INVALID',httpStatus:null}
  const endpoint=new URL(authorizedTarget()+path)
  const controller=new AbortController()
@@ -143,13 +145,13 @@ export async function createMobileInteraction(token,binding,input){
    externalReference:b.externalReference,summary:b.summary,
     ...(b.customer?{customer:b.customer}:{})}})
 }
-export async function readMobileInteraction(token,interactionId,{wsReadOnly=false}={}){
+export async function readMobileInteraction(token,interactionId,{wsReadOnly=false,communicationCloseOnly=false}={}){
  if(!id(interactionId))throw Error('TUVERSO_INTERACTION_INVALID')
- return perform(token,'read','/api/v1/interactions/'+interactionId,{wsReadOnly})
+ return perform(token,'read','/api/v1/interactions/'+interactionId,{wsReadOnly,communicationCloseOnly})
 }
-export async function readMobileInteractionMessages(token,interactionId){
+export async function readMobileInteractionMessages(token,interactionId,{communicationCloseOnly=false}={}){
  if(!id(interactionId))throw Error('TUVERSO_INTERACTION_INVALID')
- return perform(token,'conversation','/api/v1/conversations/'+interactionId+'?limit=100')
+ return perform(token,'conversation','/api/v1/conversations/'+interactionId+'?limit=100',{communicationCloseOnly})
 }
 export async function pollMobileInteractionEvents(token,{after=null,limit=50,wsReadOnly=false}={}){
  if(after!==null&&!id(after)||!Number.isInteger(limit)||limit<1||limit>100)
@@ -196,11 +198,11 @@ export async function sendMobileInteractionMessage(token,interactionId,{idempote
  })
 }
 /** Explicit transport termination. Never changes agent status or capacity. */
-export async function closeMobileInteractionCommunication(token,interactionId,{eventId,reason='CLIENT_CANCELLED'}){
+export async function closeMobileInteractionCommunication(token,interactionId,{eventId,reason='CLIENT_CANCELLED',communicationCloseOnly=false}){
  if(!id(interactionId)||!id(eventId)||!['CLIENT_ENDED','CLIENT_CANCELLED','FLOW_FINISHED'].includes(reason))
   throw Error('TUVERSO_COMMUNICATION_CLOSE_INVALID')
  return perform(token,'close',`/api/v1/conversations/${interactionId}/close`,{
-  method:'POST',idempotencyKey:eventId,
+  method:'POST',idempotencyKey:eventId,communicationCloseOnly,
   requestBody:{version:1,type:'CONVERSATION_CLOSE',eventId,interactionId,reason},
  })
 }
