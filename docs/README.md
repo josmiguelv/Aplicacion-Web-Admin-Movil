@@ -21,13 +21,16 @@ Este conjunto documenta el repositorio `josmiguelv/Aplicacion-Web-Admin-Movil`. 
 - **Cambiar aislamiento de empresas:** revisar `tenantOf`, consultas SQL, claves foráneas compuestas y pruebas con tenants distintos.
 - **Preparar una ejecución local:** seguir la sección de instalación de `MOBILE_ORDER_AVAILABILITY_API.md` y usar solo la base local del Administrador.
 
-## Estado documentado al 20-11-2026
+## Estado comprobado (29-11-2026)
 
-- El portal y el backend están en desarrollo; este repositorio no se considera certificado para producción.
-- El contrato de validación de disponibilidad está implementado en la rama `feat/multitenant-mobile-order-availability`. La compilación de CI y las pruebas focalizadas registradas para esa rama aprobaron.
-- La migración 006 y el arranque local con PostgreSQL no se han verificado en el equipo del usuario. No hay evidencia de una prueba E2E con TU VERSO ni de integración de una aplicación móvil.
-- El módulo TU VERSO del Administrador y las APIs públicas comerciales pertenecen a este repositorio. TU VERSO mantiene su propio repositorio, base y despliegue; este conjunto no describe ni modifica ese proyecto.
-- Las claves S2S de catálogo del Administrador (`ib2g_sk_v1_`) son distintas de las credenciales de TU VERSO. Ninguna clave privada debe ir en APK, navegador, logs ni repositorio.
+- **Railway producción:** proyecto `integrador`, servicio `integrador-admin`, PostgreSQL aislado; dominio `integrador.integra-b2g.com`. Verificar la rama/commit del servicio antes de cada intervención.
+- La referencia de producción al momento de esta auditoría es `feat/integrador-relay-mobile-agent-images-20261129` en commit `238b66b`; el estado puede cambiar.
+- Contratos activos: configuración pública por `appId`, disponibilidad por sede, interacciones/estado/mensajes, cierre explícito de comunicación, reservas, pagos y relé focal de imágenes.
+- La disponibilidad de endpoints no equivale a certificación E2E; distinguir siempre código, despliegue y prueba funcional real.
+- No se modificó el repositorio, base de datos ni servicios de TU VERSO/Android.
+- [Limpieza técnica y archivos retirados](INTEGRADOR_LIMPIEZA_20261129.md).
+- [Operación y despliegue real](../RAILWAY_DEPLOY.md).
+- [Notificaciones WebSocket](MOBILE_INTERACTION_WS_NOTIFY_20261128.md) y [contratos móviles](MOBILE_TUVERSO_APIS_SEPARADAS.md) son documentos de alcance parcial y pueden contener historia de fases; contrastar con el código desplegado.
 
 ## Cómo mantener esta documentación
 

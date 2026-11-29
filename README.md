@@ -20,13 +20,17 @@ Repositorio de la plataforma administrativa multitenant y sus APIs comerciales. 
 - **Backend:** `server/index.mjs` y módulos `server/integrations.mjs`, `server/service-api-keys.mjs`, `server/mobile-order-availability.mjs`.
 - **Base de datos:** `server/schema.sql` para una base vacía; `server/migrations/` para cambios aditivos en bases existentes.
 
-`src/app/App.tsx` es un prototipo anterior y no es la entrada del portal autenticado. Confirma el mapa de componentes antes de implementar una pantalla para evitar editar el prototipo.
+El portal real se inicia en `src/main.tsx` → `src/app/AdminPortal.tsx`; el prototipo autónomo anterior se retiró para evitar mantenimiento paralelo.
 
-## Estado y límites conocidos
+## Estado operativo comprobado (29-11-2026)
 
-La rama de desarrollo incluye el contrato de disponibilidad multitenant y sus pruebas focalizadas. La presencia de código en una rama no confirma que esté desplegado, que la migración 006 esté aplicada o que una app real se haya conectado. No hay evidencia documentada de pedido, pago o reserva de inventario reales ni de E2E productivo con TU VERSO.
+El Integrador funciona en **Railway producción**, proyecto `integrador`, servicio `integrador-admin`, dominio `https://integrador.integra-b2g.com`. El servicio usa el repositorio `josmiguelv/Aplicacion-Web-Admin-Movil` y una base PostgreSQL propia. La rama y commit de producción son variables; comprobarlos con Railway antes de intervenir o desplegar. Referencia verificada al preparar esta limpieza: `feat/integrador-relay-mobile-agent-images-20261129`, commit `238b66b`.
 
-El catálogo actual publica moneda `PEN`; la zona horaria del tenant usa `America/Lima` como fallback. Las llamadas reales S2S a TU VERSO están desactivadas por defecto. Consulta [Arquitectura](docs/ARQUITECTURA_ADMINISTRADOR_SAAS.md) para los riesgos y las limitaciones completos.
+Incluye APIs comerciales para catálogo/configuración, sedes, pedidos, reservas, pagos y comunicaciones móviles S2S con TU VERSO. Esto no implica que todos los escenarios E2E estén certificados. El Integrador no determina las palabras de aceptación/rechazo del agente ni debe cambiar el estado o capacidad de los asesores TU VERSO.
+
+**Seguridad y alcance:** mantener separado TU VERSO y Android; no publicar credenciales, claves individuales de pedidos o `DATABASE_URL`; respaldar contratos de tenant, ownership e idempotencia. Las migraciones existentes NO son archivos temporales y se conservan.
+
+**Cambios recientes del propio Integrador:** cierre explícito `POST /api/v1/mobile/interactions/{id}/communication-close` independiente del aviso previo `/cancel`; simplificación visual de tiempos de aceptación/pago y navegación de sedes; relé focal de imágenes del chat móvil. El cierre solo responde confirmado cuando TU VERSO devuelve su acuse válido. Consultar [despliegue](RAILWAY_DEPLOY.md) y [bitácora de limpieza](docs/INTEGRADOR_LIMPIEZA_20261129.md).
 
 ## Desarrollo local
 
