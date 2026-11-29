@@ -3,6 +3,7 @@ import {decryptCredential} from './integration-crypto.mjs'
 import {checkAvailability,connectionMode} from './tuverso-client.mjs'
 import {createMobileInteraction,readMobileInteraction,readMobileInteractionMessages,sendMobileInteractionMessage,closeMobileInteractionCommunication,mobileInteractionMode} from './tuverso-mobile-connector.mjs'
 import {calculateOrderCart} from './mobile-order-availability.mjs'
+import {recordInteractionAcceptance,interactionAcceptanceStatus} from './tenant-order-acceptance.mjs'
 import {validReceiptImageUrl} from './payment-receipt-validation.mjs'
 import {receiptCapabilityPath,receiptIdFromCapabilityUrl,receiptSignature} from './receipt-access.mjs'
 import {bindPersonalDevice,beginCheckoutPayment,readCheckoutPayment,closeCheckoutPayment,checkoutSessionState} from './mobile-checkout-followups.mjs'
@@ -336,10 +337,14 @@ export function createMobileTuVersoRoutes({pool,body,json,storeOpen,
     }
     // Relay verified conversation facts only. Android owns decision parsing, store
     // fallback and delivery-quote progression; the Administrator never decides.
-    const agentMessages=messages.filter(message=>message.direction==='OUTBOUND')
+    const acceptance=operation==='status'&&messagesAvailable?
+      await interactionAcceptanceStatus(pool,{...owner,accessHash:createHash('sha256').update(access).digest('hex')},messages):null
+     const acceptanceExpired=acceptance?.expired===true&&['PENDING','ACCEPTED'].includes(remote.data.status)
+     const agentMessages=messages.filter(message=>message.direction==='OUTBOUND')
      .map(message=>({id:message.id,text:message.text,createdAt:message.createdAt}))
     return json(res,200,{interactionId,storeId:input.storeId,
-     status:remote.data.status,agentMessages,messagesAvailable,conversationState,
+     status:acceptanceExpired?'EXPIRED':remote.data.status,agentMessages,messagesAvailable,conversationState,
+      ...(acceptance?{acceptance}:{}),
      ...(['OPEN','CLOSED','RESOLVED'].includes(operationalConversationStatus)?
       {operationalConversationStatus}:{})})
    }
@@ -539,7 +544,9 @@ export function createMobileTuVersoRoutes({pool,body,json,storeOpen,
    if(!result.ok)throw fail(result.httpStatus===409?409:result.httpStatus===429?429:remoteAuthStatus(result),'TU VERSO no pudo iniciar la solicitud')
    if(result.data?.externalReference!==externalReference||result.data?.externalLocationId!==integration.external_location_id||
       result.data?.purpose!=='ORDER_REQUEST')throw fail(503,'Respuesta de TU VERSO no corresponde a la sede autorizada')
-   return json(res,result.httpStatus===201?201:200,{interactionId:result.data.interactionId,status:result.data.status,storeId:input.storeId,externalReference:result.data.externalReference})
+   await recordInteractionAcceptance(pool,{interactionId:result.data.interactionId,tenantId:ctx.tenantId,
+     appId:input.appId,storeId:input.storeId,accessHash:createHash('sha256').update(idempotencyKey).digest('hex')})
+    return json(res,result.httpStatus===201?201:200,{interactionId:result.data.interactionId,status:result.data.status,storeId:input.storeId,externalReference:result.data.externalReference})
   }catch(error){
    const status=safeError(error)
    return json(res,status,{error:status===503?'Operación temporalmente no disponible':error.message})
