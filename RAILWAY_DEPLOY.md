@@ -1,6 +1,8 @@
-# Administrador Web INTEGRA B2G — preparación Railway (28-11-2026)
+# Administrador Web INTEGRA B2G — Railway: producción y preparación histórica
 
-## Estado real y alcance
+> **Estado actualizado — 29-11-2026:** este servicio **sí está desplegado en producción**. Railway: proyecto `integrador`, servicio `integrador-admin`, dominio `https://integrador.integra-b2g.com`; servicio PostgreSQL 17 separado. Al auditar, la fuente de producción era `feat/integrador-relay-mobile-agent-images-20261129` / `238b66b`. No inferir el commit vigente sin volver a consultarlo. El documento siguiente se creó en la fase preparatoria del 28-11: sus afirmaciones de «NO DESPLEGADO», «NO GO-LIVE» y sus precauciones de una rama anterior describen **solo aquella fase histórica**, no el estado actual. Se conservan comandos y advertencias de operación que siguen siendo útiles.
+
+## Estado histórico de preparación (28-11-2026; no representa producción actual)
 
 **Preparado para revisión; NO DESPLEGADO, NO GO-LIVE.** La rama base `feat/b3-admin-mobile-ws-event-notify-20261128` incluye el panel React, la API Node.js, APIs públicas para Android (pedidos, reservas, pagos, encuestas), integración S2S con TU VERSO y un puente de notificaciones WebSocket **opcional**. No afirmar que el WebSocket es tiempo real puro: consulta eventos TU VERSO cada 3 segundos mientras haya suscriptores. Android todavía debe incorporar el cliente WSS y conservar REST/polling como respaldo.
 
