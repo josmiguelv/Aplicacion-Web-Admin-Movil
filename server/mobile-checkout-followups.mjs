@@ -13,10 +13,10 @@ export const DEFAULT_REMINDER_MESSAGE='Continúa con el pago o cancela tu solici
 export const DEFAULT_REMINDER2_TITLE='⏰ Tu pedido sigue pendiente';
 export const DEFAULT_REMINDER2_MESSAGE='Aún tienes un pago pendiente en Pollos B3. Entra a la app y completa tu pedido antes de que termine el plazo.';
 export async function checkoutPolicy(pool,tenantId) {
- const r=await pool.query(`SELECT payment_wait_minutes,reminder_count,reminders_enabled,reminder_title,reminder_message,reminder2_title,reminder2_message
+ const r=await pool.query(`SELECT payment_wait_minutes,payment_time_enabled,reminder_count,reminders_enabled,reminder_title,reminder_message,reminder2_title,reminder2_message
   FROM mobile_checkout_policies WHERE tenant_id=$1`,[tenantId]);
  const row=r.rows[0];
- return {paymentWaitMinutes:row?.payment_wait_minutes??10,
+ return {paymentWaitMinutes:row?.payment_wait_minutes??10,paymentTimeEnabled:row?.payment_time_enabled!==false,
   reminderCount:row?.reminder_count??2,remindersEnabled:row?.reminders_enabled===true,
   reminderTitle:row?.reminder_title??DEFAULT_REMINDER_TITLE,
   reminderMessage:row?.reminder_message??DEFAULT_REMINDER_MESSAGE,
@@ -24,8 +24,9 @@ export async function checkoutPolicy(pool,tenantId) {
   reminder2Message:row?.reminder2_message??DEFAULT_REMINDER2_MESSAGE};
 }
 export async function updateCheckoutPolicy(pool,tenantId,input) {
- const {paymentWaitMinutes,reminderCount,remindersEnabled,reminderTitle,reminderMessage,reminder2Title,reminder2Message}=input||{};
- if(!Number.isInteger(paymentWaitMinutes)||paymentWaitMinutes<5||paymentWaitMinutes>30||
+ const {paymentWaitMinutes,paymentTimeEnabled,reminderCount,remindersEnabled,reminderTitle,reminderMessage,reminder2Title,reminder2Message}=input||{};
+ if((paymentTimeEnabled!==undefined&&typeof paymentTimeEnabled!=='boolean')||
+    !Number.isInteger(paymentWaitMinutes)||paymentWaitMinutes<5||paymentWaitMinutes>30||
    !Number.isInteger(reminderCount)||reminderCount<0||reminderCount>2||
    typeof remindersEnabled!=='boolean'||
    typeof reminderTitle!=='string'||reminderTitle.trim().length<1||reminderTitle.trim().length>120||
@@ -34,16 +35,17 @@ export async function updateCheckoutPolicy(pool,tenantId,input) {
    typeof reminder2Message!=='string'||reminder2Message.trim().length<1||reminder2Message.trim().length>500)
   throw FAIL(400,'Revisa plazo (5–30), avisos (0–2) y los títulos/mensajes de ambos recordatorios');
  await pool.query(`INSERT INTO mobile_checkout_policies
-  (tenant_id,payment_wait_minutes,reminder_count,reminders_enabled,reminder_title,reminder_message,reminder2_title,reminder2_message)
-  VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+  (tenant_id,payment_wait_minutes,reminder_count,reminders_enabled,reminder_title,reminder_message,reminder2_title,reminder2_message,payment_time_enabled)
+  VALUES($1,$2,$3,$4,$5,$6,$7,$8,COALESCE($9,true))
   ON CONFLICT(tenant_id) DO UPDATE SET
    payment_wait_minutes=excluded.payment_wait_minutes,
+   payment_time_enabled=COALESCE($9,mobile_checkout_policies.payment_time_enabled),
    reminder_count=excluded.reminder_count,
    reminders_enabled=excluded.reminders_enabled,
    reminder_title=excluded.reminder_title,reminder_message=excluded.reminder_message,
    reminder2_title=excluded.reminder2_title,reminder2_message=excluded.reminder2_message,
    updated_at=now()`,[tenantId,paymentWaitMinutes,reminderCount,remindersEnabled,
-   reminderTitle.trim(),reminderMessage.trim(),reminder2Title.trim(),reminder2Message.trim()]);
+   reminderTitle.trim(),reminderMessage.trim(),reminder2Title.trim(),reminder2Message.trim(),paymentTimeEnabled??null]);
  return checkoutPolicy(pool,tenantId);
 }
 const keyHash=key=>hash('b3-checkout:'+key)
@@ -62,17 +64,35 @@ export async function bindPersonalDevice(pool,params,token) {
 export async function beginCheckoutPayment(pool,params) {
  const args=keys(params)
  const policy=await checkoutPolicy(pool,params.tenantId)
+ if(!policy.paymentTimeEnabled){
+  const bypass=await pool.query(
+   "INSERT INTO mobile_checkout_followups(interaction_id,tenant_id,app_id,store_id,access_hash,state,checkout_started_at) VALUES($1,$2,$3,$4,$5,'PAYMENT_AUTO_APPROVED',now()) "+
+   "ON CONFLICT(interaction_id) DO UPDATE SET state='PAYMENT_AUTO_APPROVED',checkout_expires_at=NULL,updated_at=now() "+
+   "WHERE mobile_checkout_followups.tenant_id=excluded.tenant_id AND mobile_checkout_followups.app_id=excluded.app_id "+
+   "AND mobile_checkout_followups.store_id=excluded.store_id AND mobile_checkout_followups.access_hash=excluded.access_hash "+
+   "AND mobile_checkout_followups.state IN ('WAITING','PAYMENT_AUTO_APPROVED') RETURNING state",
+   args)
+  if(bypass.rowCount===1)return {status:'PAYMENT_AUTO_APPROVED',expiresAt:null,reminderCount:0,autoContinue:true,paymentVerified:false}
+  const current=await readCheckoutPayment(pool,params)
+  if(current.status==='PAYMENT_PENDING'||current.status==='EXPIRED')return current
+  throw FAIL(409,'La solicitud ya no admite continuar con el pago')
+ }
  const row=await pool.query(
   'INSERT INTO mobile_checkout_followups(interaction_id,tenant_id,app_id,store_id,access_hash,state,checkout_started_at,checkout_expires_at) VALUES($1,$2,$3,$4,$5,\'PAYMENT_PENDING\',now(),now()+($6*interval \'1 minute\')) ON CONFLICT(interaction_id) DO UPDATE SET state=\'PAYMENT_PENDING\',checkout_started_at=COALESCE(mobile_checkout_followups.checkout_started_at,now()),checkout_expires_at=COALESCE(mobile_checkout_followups.checkout_expires_at,now()+($6*interval \'1 minute\')),updated_at=now() WHERE mobile_checkout_followups.tenant_id=excluded.tenant_id AND mobile_checkout_followups.app_id=excluded.app_id AND mobile_checkout_followups.store_id=excluded.store_id AND mobile_checkout_followups.access_hash=excluded.access_hash AND mobile_checkout_followups.state IN (\'WAITING\',\'PAYMENT_PENDING\') RETURNING state,checkout_expires_at',
   [...args,policy.paymentWaitMinutes])
- if(row.rowCount!==1)throw FAIL(409,'La solicitud ya no admite continuar con el pago')
+ if(row.rowCount!==1){
+  const previous=await readCheckoutPayment(pool,params)
+  if(previous.status==='PAYMENT_AUTO_APPROVED')return previous
+  throw FAIL(409,'La solicitud ya no admite continuar con el pago')
+ }
  return {status:row.rows[0].state,expiresAt:row.rows[0].checkout_expires_at,reminderCount:policy.reminderCount}
 }
 export async function readCheckoutPayment(pool,params) {
  const r=await pool.query('SELECT state,checkout_expires_at FROM mobile_checkout_followups WHERE '+ownership(),keys(params))
  if(r.rowCount!==1)throw FAIL(404,'Seguimiento de compra no encontrado')
  const row=r.rows[0],expired=row.state==='PAYMENT_PENDING'&&row.checkout_expires_at&&new Date(row.checkout_expires_at)<=new Date()
- return {status:expired?'EXPIRED':row.state,expiresAt:row.checkout_expires_at}
+ return {status:expired?'EXPIRED':row.state,expiresAt:row.checkout_expires_at,
+  ...(row.state==='PAYMENT_AUTO_APPROVED'?{autoContinue:true,paymentVerified:false}:{})}
 }
 // A canceled order remains a durable authorization-scoped tombstone even when
 // the customer never granted notification permission / never registered FCM.
@@ -89,7 +109,7 @@ export async function closeCheckoutPayment(pool,params) {
   "AND mobile_checkout_followups.app_id=excluded.app_id "+
   "AND mobile_checkout_followups.store_id=excluded.store_id "+
   "AND mobile_checkout_followups.access_hash=excluded.access_hash "+
-  "AND mobile_checkout_followups.state IN ('WAITING','PAYMENT_PENDING','CANCELLED') RETURNING state",
+  "AND mobile_checkout_followups.state IN ('WAITING','PAYMENT_PENDING','PAYMENT_AUTO_APPROVED','CANCELLED') RETURNING state",
   keys(params))
  if(result.rowCount!==1)throw FAIL(409,'La compra ya terminó o esta solicitud no pertenece al cliente')
  return {status:'CANCELLED'}
