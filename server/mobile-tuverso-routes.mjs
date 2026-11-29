@@ -249,10 +249,10 @@ export function createMobileTuVersoRoutes({pool,body,json,storeOpen,
      if(operation==='payment'&&req.method==='GET')return json(res,200,{status:closed,expiresAt:null})
      throw fail(409,'La solicitud ya se cerró y no admite más operaciones')
     }
-    if(interactionMode()!=='LIVE')throw fail(503,'Seguimiento de TU VERSO no disponible')
+    if(interactionMode()!=='LIVE'&&!(operation==='communication-close'&&enableCommunicationClose()))throw fail(503,'Seguimiento de TU VERSO no disponible')
     const integration=await binding(ctx.tenantId,input.appId,input.storeId)
     const expected=reference(ctx.tenantId,input.appId,input.storeId,access)
-    const remote=await readInteraction(integration.token,interactionId)
+    const remote=await readInteraction(integration.token,interactionId,{communicationCloseOnly:operation==='communication-close'})
     if(!remote.ok)throw fail(remote.httpStatus===404?404:remoteAuthStatus(remote),'No se pudo consultar la interacción')
     if(!equals(remote.data?.externalReference,expected)||
        remote.data?.externalLocationId!==integration.external_location_id||
@@ -266,7 +266,7 @@ export function createMobileTuVersoRoutes({pool,body,json,storeOpen,
      }
      const ended=await closeCommunication(integration.token,interactionId,{
       eventId:orderMessageIdempotency('communication-close:'+access,interactionId),
-      reason,
+      reason,communicationCloseOnly:operation==='communication-close',
      })
      if(!ended.ok||ended.data?.closed!==true||ended.data?.interactionId!==interactionId)
       throw fail(ended.httpStatus===409?409:remoteAuthStatus(ended),'TU VERSO no confirmó el cierre de la comunicación')
@@ -287,7 +287,7 @@ export function createMobileTuVersoRoutes({pool,body,json,storeOpen,
      await closeCheckoutPayment(pool,owner)
      return json(res,200,{interactionId,status:'CANCELLED'})
     }
-    const history=await readMessages(integration.token,interactionId)
+    const history=await readMessages(integration.token,interactionId,{communicationCloseOnly:operation==='communication-close'})
     // Interaction status and conversation history are independent requests.
     // For a read-only poll, a transient history failure must not make a
     // successfully identified interaction look lost or rejected to Android.
