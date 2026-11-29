@@ -28,6 +28,7 @@ test('two registered apps resolve and persist independently by tenant',async()=>
   'mobile.app.beta':{tenantId:tenantB,revision:8,currency:'PEN',products:[{id:product,name:'B product',pricePen:20,active:true}],candidates:[{storeId:storeB,storeName:'Sede B',deliveryFee:4,routeDistanceKm:2,paymentMethods:['card'],consultOrderAvailability:false}]},
  }
  const pool={async query(sql,args=[]){
+  if(sql.startsWith('SELECT enabled,minutes FROM tenant_order_acceptance_settings'))return {rowCount:0,rows:[]}
   calls.push({sql,args})
   if(sql.includes('FROM mobile_order_validations v')&&sql.includes('v.idempotency_key=$2'))return {rowCount:0,rows:[]}
   if(sql.includes('INSERT INTO mobile_order_validations')){
@@ -85,6 +86,7 @@ test('pending asesor rejection advances once to the next eligible tenant store',
   scopes:['queue.availability.read','interactions.create','interactions.read'],binding_id:binding,store_id:firstStore,
   external_location_id:'authorized-location',purpose:'ORDER_REQUEST',authorization_confirmed_at:new Date()}
  const pool={async query(sql,args=[]){
+  if(sql.startsWith('SELECT enabled,minutes FROM tenant_order_acceptance_settings'))return {rowCount:0,rows:[]}
   if(sql.includes('FROM mobile_order_validations v')&&sql.includes('v.idempotency_key=$2'))return {rowCount:0,rows:[]}
   if(sql.includes('INSERT INTO mobile_order_validations')){row={id:validation,tenant_id:tenant,app_id:appId,idempotency_key:idempotency,
    validation_token_hash:args[3],request_hash:args[4],customer_external_id:args[5],request_summary:args[6],subtotal:10,currency:'PEN',

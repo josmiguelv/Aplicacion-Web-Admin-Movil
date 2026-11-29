@@ -19,10 +19,11 @@ const catalogs={
  [appB]:{tenant_id:tenantB,revision:9,payload:{stores:[{id:storeB,active:true,consultOrderAvailability:true}],products:[{id:product,name:'Pollo B',pricePen:40,active:true}]}}
 }
 function harness({capacity='AVAILABLE',scopes=['queue.availability.read','interactions.create','interactions.read','conversations.read','conversations.messages.write'],enabled=true,requests=true,open=true,count=1,
-  decisionMessage='',decisionMessages=null,remoteStatus='PENDING',operationalConversationStatus=null,cancelled=false,messageFailure=false,historyFailure=false,legacyText=null,closeEnabled=false,closeFailure=false,deliveryEnabled=true,pickupEnabled=true,upstream={}}={}){
+  decisionMessage='',decisionMessages=null,remoteStatus='PENDING',operationalConversationStatus=null,cancelled=false,messageFailure=false,historyFailure=false,legacyText=null,closeEnabled=false,closeFailure=false,deliveryEnabled=true,pickupEnabled=true,acceptanceEnabled=false,acceptanceMinutes=5,acceptanceStartedAt=null,upstream={}}={}){
  const queries=[],remote=[]
  const createdIds=new Map()
  const terminalSessions=new Map()
+ const acceptanceRecords=new Map()
  let referenceForTest=''
  const pool={async connect(){return {
   async query(sql,args){
@@ -50,6 +51,17 @@ function harness({capacity='AVAILABLE',scopes=['queue.availability.read','intera
    return {rowCount:state?1:0,rows:state?[{state}]:[]}
   }
   if(sql.includes('FROM mobile_payment_receipt_images'))return {rowCount:1,rows:[{'?column?':1}]}
+  if(sql.startsWith('SELECT enabled,minutes FROM tenant_order_acceptance_settings'))return {rowCount:acceptanceEnabled?1:0,rows:acceptanceEnabled?[{enabled:true,minutes:acceptanceMinutes}]:[]}
+  if(sql.startsWith('INSERT INTO mobile_interaction_acceptance')){
+   if(acceptanceRecords.has(args[0]))return {rowCount:0,rows:[]}
+   const row={started_at:acceptanceStartedAt||new Date(),acceptance_minutes:args[5]}
+   acceptanceRecords.set(args[0],row)
+   return {rowCount:1,rows:[row]}
+  }
+  if(sql.startsWith('SELECT started_at,acceptance_minutes FROM mobile_interaction_acceptance')){
+   const row=acceptanceRecords.get(args[0])
+   return {rowCount:row?1:0,rows:row?[row]:[]}
+  }
   if(sql.startsWith('SELECT payment_wait_minutes'))return {rowCount:0,rows:[]}
   if(sql.startsWith('INSERT INTO mobile_checkout_followups')){
    if(sql.includes('state,agent_notice_sent,expiry_notice_sent')){
@@ -1048,4 +1060,25 @@ test('independent close disabled flag rejects without contacting TU VERSO',async
   headers:{'x-order-access-key':key},payload:{appId:appA,storeId:storeA,reason:'ORDER_DELIVERED'}})
  assert.equal(res.code,503)
  assert.equal(h.remote.length,0)
+})
+
+test('direct immediate-order timeout is returned only for an enabled company and authorized interaction',async()=>{
+ const idempotencyKey=randomUUID()
+ const h=harness({acceptanceEnabled:true,acceptanceMinutes:1,
+  acceptanceStartedAt:new Date(Date.now()-120000)})
+ const created=await h.call('POST','/api/v1/mobile/interactions',{
+  headers:{'idempotency-key':idempotencyKey},payload:createBody()})
+ assert.equal(created.code,201)
+ assert.ok(created.payload.interactionId)
+ h.setReference(created.payload.externalReference)
+ const result=await h.call('GET','/api/v1/mobile/interactions/'+created.payload.interactionId+'/status?appId='+appA+'&storeId='+storeA,{
+  headers:{'x-order-access-key':idempotencyKey}})
+ assert.equal(result.code,200)
+ assert.equal(result.payload.status,'EXPIRED')
+ assert.equal(result.payload.acceptance.enabled,true)
+ assert.equal(result.payload.acceptance.expired,true)
+ assert.equal(result.payload.acceptance.minutes,1)
+ const invalid=await h.call('GET','/api/v1/mobile/interactions/'+created.payload.interactionId+'/status?appId='+appA+'&storeId='+storeA,{
+  headers:{'x-order-access-key':randomUUID()}})
+ assert.equal(invalid.code,403)
 })
