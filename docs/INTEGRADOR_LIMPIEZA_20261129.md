@@ -22,7 +22,8 @@ Cambios GitHub del Integrador solamente. **No se ejecuta un despliegue** como ef
 - Inspección del árbol GitHub y de imports de `src/main.tsx`, `AdminPortal.tsx` y módulos activos para comprobar ausencia del prototipo en la ruta de ejecución.
 - Inspección textual de la configuración: `tsconfig.app.json` incluye `src`; la eliminación de un módulo no importado no cambia el grafo de entrada de Vite.
 - Se evita ejecutar pruebas de pago, mensajería real o TU VERSO. Validación final del build React/TypeScript en CI antes de integrar esta rama.
-- Este documento registra **revisión de dependencias**, no certificación E2E ni resultados de CI todavía no observados.
+- Resultado del control GitHub Actions (29-11-2026): ejecución `46271726677` marcada `failure` **sin jobs listados**; no hay resultado de compilación ni fallo de código atribuible a esta limpieza. No marcar build como aprobado. La rama permanece sin integrar a producción hasta contar con una comprobación válida.
+- Este documento registra **revisión de dependencias**, no certificación E2E.
 
 ## Guía de mantenimiento
 Antes de borrar código, confirmar referencias de imports, rutas ejecutadas, tareas programadas, migrations y contratos externos. Preparar cambios en rama aislada y revisar diferencias respecto al HEAD productivo; no cambiar variables Railway ni otras aplicaciones por una limpieza de repositorio.
