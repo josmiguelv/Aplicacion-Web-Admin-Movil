@@ -1,0 +1,25 @@
+name: Integrador agent image relay focal
+on:
+  pull_request:
+    paths:
+      - 'server/mobile-agent-image-relay.mjs'
+      - 'server/mobile-agent-image-relay.test.mjs'
+      - 'server/mobile-tuverso-routes.mjs'
+      - '.github/workflows/mobile-agent-image-relay-focal.yml'
+permissions:
+  contents: read
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax of modified route and signed-image helper
+        run: |
+          node --check server/mobile-agent-image-relay.mjs
+          node --check server/mobile-tuverso-routes.mjs
+      - name: Only image-relay contract tests
+        run: node --test server/mobile-agent-image-relay.test.mjs
