@@ -10,9 +10,9 @@ export function verifiedAgentImageUrl(value){
   const u=new URL(value)
   const parts=u.pathname.split('/')
   if(u.origin!=='https://api.tuverso.integra-b2g.com'||u.username||u.password||u.hash||
-    parts.length!==7||parts[1]!=='api'||parts[2]!=='v1'||
+    parts.length!==6||parts[1]!=='api'||parts[2]!=='v1'||
     parts[3]!=='mobile-agent-images'||!UUID.test(parts[4])||!UUID.test(parts[5])||
-    parts[6]!==''||u.searchParams.size!==1||!HEX.test(u.searchParams.get('s')||''))return null
+    u.searchParams.size!==1||!HEX.test(u.searchParams.get('s')||''))return null
   return u.href
  }catch{return null}
 }
