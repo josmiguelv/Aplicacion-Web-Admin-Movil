@@ -69,7 +69,7 @@ jobs:
           node scripts/apply-acceptance-settings-migration.mjs 026-tenant-payment-auto-continue.sql
       - name: Verify ledger, reject accidental second bootstrap
         run: |
-          node --input-type=module -e "import pg from 'pg';const c=new pg.Client({connectionString:process.env.DATABASE_URL});await c.connect();const r=await c.query('SELECT count(*)::int AS n FROM admin_schema_migrations');if(r.rows[0].n!==25)process.exitCode=1;await c.end()"
+          node --input-type=module -e "import pg from 'pg';const c=new pg.Client({connectionString:process.env.DATABASE_URL});await c.connect();const r=await c.query('SELECT count(*)::int AS n FROM admin_schema_migrations');if(r.rows[0].n!==26)process.exitCode=1;await c.end()"
           if ADMIN_DATABASE_BOOTSTRAP_CONFIRM=INIT_EMPTY_ADMIN_DATABASE node scripts/bootstrap-empty-admin-db.mjs --apply-empty; then
             echo "ERROR: second bootstrap must fail on nonempty database"
             exit 1
