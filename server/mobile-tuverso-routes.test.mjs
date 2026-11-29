@@ -23,6 +23,7 @@ function harness({capacity='AVAILABLE',scopes=['queue.availability.read','intera
  const queries=[],remote=[]
  const createdIds=new Map()
  const terminalSessions=new Map()
+ const acceptanceRecords=new Map()
  let referenceForTest=''
  const pool={async connect(){return {
   async query(sql,args){
@@ -50,6 +51,17 @@ function harness({capacity='AVAILABLE',scopes=['queue.availability.read','intera
    return {rowCount:state?1:0,rows:state?[{state}]:[]}
   }
   if(sql.includes('FROM mobile_payment_receipt_images'))return {rowCount:1,rows:[{'?column?':1}]}
+  if(sql.startsWith('SELECT enabled,minutes FROM tenant_order_acceptance_settings'))return {rowCount:0,rows:[]}
+  if(sql.startsWith('INSERT INTO mobile_interaction_acceptance')){
+   if(acceptanceRecords.has(args[0]))return {rowCount:0,rows:[]}
+   const row={started_at:new Date(),acceptance_minutes:args[5]}
+   acceptanceRecords.set(args[0],row)
+   return {rowCount:1,rows:[row]}
+  }
+  if(sql.startsWith('SELECT started_at,acceptance_minutes FROM mobile_interaction_acceptance')){
+   const row=acceptanceRecords.get(args[0])
+   return {rowCount:row?1:0,rows:row?[row]:[]}
+  }
   if(sql.startsWith('SELECT payment_wait_minutes'))return {rowCount:0,rows:[]}
   if(sql.startsWith('INSERT INTO mobile_checkout_followups')){
    if(sql.includes('state,agent_notice_sent,expiry_notice_sent')){
