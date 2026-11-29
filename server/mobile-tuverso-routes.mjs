@@ -308,9 +308,10 @@ export function createMobileTuVersoRoutes({pool,body,json,storeOpen,
      if(!enableCommunicationClose())throw fail(503,'Cierre de comunicación no habilitado')
      if(closed==='EXPIRED')throw fail(409,'La solicitud expiró')
      if(input.reason==='CLIENT_CANCELLED'){
-      // /cancel delivered the notice first. A second request acknowledges the
-      // same durable S2S closure; never send another notice or change agent state.
-      if(closed!=='CANCELLED'&&!cancelled)throw fail(409,'Cancelación no confirmada')
+      // This is an explicit, authenticated communication close. It must not
+      // depend on a preceding /cancel request or a cancellation notice in
+      // conversation history. TU VERSO alone confirms the transport closure.
+      // Never mutate checkout/agent state or send a second cancellation notice.
       await terminateRemoteCommunication('CLIENT_CANCELLED')
       return json(res,200,{interactionId,status:'CANCELLED',communicationStatus:'CLOSED'})
      }
