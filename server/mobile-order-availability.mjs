@@ -1,6 +1,7 @@
 import {createHash, randomUUID} from 'node:crypto'
 import {decryptCredential} from './integration-crypto.mjs'
 import {checkAvailability} from './tuverso-client.mjs'
+import {readAcceptanceSettings,acceptanceDeadlineReached} from './tenant-order-acceptance.mjs'
 import {createMobileInteraction, mobileInteractionMode, readMobileInteraction} from './tuverso-mobile-connector.mjs'
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -135,7 +136,15 @@ export function createMobileOrderAvailabilityRoutes({pool,body,json,loadOrderCon
     const result=await readInteraction(integration.token,attempt.interaction_id)
     if(!result.ok)return await terminalError(row,'TUVERSO_READ_FAILED')
     const decision=result.data.status
-    if(decision==='PENDING'){await release(row.id);return stateView(await current(row.id))}
+    if(decision==='PENDING'){
+     const settings=await readAcceptanceSettings(pool,row.tenant_id)
+     if(acceptanceDeadlineReached(attempt.created_at,settings)){
+      await pool.query(`UPDATE mobile_order_attempts SET status='EXPIRED',decision_reason='Acceptance time exceeded',updated_at=now() WHERE id=$1 AND tenant_id=$2 AND status='PENDING'`,[attempt.id,row.tenant_id])
+      await release(row.id,{status:'CHECKING_STORES',candidateIndex:row.candidate_index+1})
+      return stateView(await current(row.id))
+     }
+     await release(row.id);return stateView(await current(row.id))
+    }
     if(decision==='ACCEPTED'){
      await pool.query(`UPDATE mobile_order_attempts SET status='ACCEPTED',updated_at=now() WHERE id=$1 AND tenant_id=$2`,[attempt.id,row.tenant_id])
      if(await isCandidateLive(row.tenant_id,candidate))await confirm(row,candidate)
