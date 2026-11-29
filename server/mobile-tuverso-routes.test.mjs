@@ -1034,7 +1034,7 @@ test('independent close remains available with general TU VERSO requests disable
  assert.deepEqual(h.remote.map(x=>x.operation),['read','messages','close'])
  assert.equal(h.remote[2].value.reason,'FLOW_FINISHED')
  assert.equal(h.remote[2].value.communicationCloseOnly,true)
- const ordinary=await h.call('GET',url+'/status',{headers:args.headers,payload:args.payload})
+ const ordinary=await h.call('GET',url+'/status?appId='+appA+'&storeId='+storeA,{headers:args.headers})
  assert.equal(ordinary.code,503,'general REST status remains disabled')
  const noAccess=await h.call('POST',url+'/communication-close',{
   headers:{'x-order-access-key':randomUUID()},payload:args.payload})
