@@ -2,6 +2,7 @@ import {integrationRoutes} from './integrations.mjs'
 import {validatePromotionSchedule,promotionVisible} from './promotion-schedule.mjs'
 import {adminApiKeyRoutes,serviceCatalogRoute} from './service-api-keys.mjs'
 import {createMobileOrderAvailabilityRoutes} from './mobile-order-availability.mjs'
+import {readAcceptanceSettings,saveAcceptanceSettings} from './tenant-order-acceptance.mjs'
 import {createMobileTuVersoRoutes} from './mobile-tuverso-routes.mjs'
 import {createMobileSurveyRoute,adminSurveyList,adminSurveySummary} from './mobile-order-surveys.mjs'
 import {createMobileReservationSlotsRoute} from './mobile-reservation-slots.mjs'
@@ -126,7 +127,7 @@ async function publish(tx,tenantId,appId){const [stores,products,promos,payments
     pricePen:Number(product.price_pen),imageUrl:product.image_url}:null}
  }).filter(p=>p.productId===null||p.product!==null),vacancies:vacancies.rows,complaintsBookUrl:appSettings.rows[0]?.complaints_book_url||null};
  const v=await tx.query('UPDATE mobile_apps SET published_revision=published_revision+1,enabled=true WHERE tenant_id=$1 AND app_id=$2 RETURNING published_revision',[tenantId,appId]);if(!v.rowCount)throw bad(404,'Aplicación no registrada');const revision=v.rows[0].published_revision;await tx.query(`INSERT INTO published_catalogs(app_id,tenant_id,revision,payload) VALUES($1,$2,$3,$4) ON CONFLICT(app_id) DO UPDATE SET revision=EXCLUDED.revision,payload=EXCLUDED.payload,published_at=now()`,[appId,tenantId,revision,JSON.stringify(payload)]);return{revision,payload}}
-async function publicConfig(req,res,url){if(req.method!=='GET')throw bad(405,'Método no permitido');const appId=url.searchParams.get('appId');if(!word(appId,150))throw bad(400,'appId obligatorio');const q=await sql(`SELECT p.payload,p.revision FROM published_catalogs p JOIN mobile_apps a ON a.app_id=p.app_id AND a.tenant_id=p.tenant_id JOIN tenants t ON t.id=p.tenant_id WHERE p.app_id=$1 AND a.enabled=true AND t.active=true`,[appId]);if(!q.rowCount)return json(res,200,{ready:false,revision:0,stores:[],products:[],promotions:[],vacancies:[],notifications:[]},true);const commercial=await publicCommercialNotifications(pool,appId).catch(error=>{if(error.code==='42P01')return {items:[]};throw error});return json(res,200,{ready:true,revision:q.rows[0].revision,notifications:commercial.items,...q.rows[0].payload,timeZone:DEFAULT_TENANT_TZ,promotions:(q.rows[0].payload.promotions||[]).filter(p=>promotionVisible(p,DEFAULT_TENANT_TZ)),stores:(q.rows[0].payload.stores||[]).map(s=>({
+async function publicConfig(req,res,url){if(req.method!=='GET')throw bad(405,'Método no permitido');const appId=url.searchParams.get('appId');if(!word(appId,150))throw bad(400,'appId obligatorio');const q=await sql(`SELECT p.tenant_id,p.payload,p.revision FROM published_catalogs p JOIN mobile_apps a ON a.app_id=p.app_id AND a.tenant_id=p.tenant_id JOIN tenants t ON t.id=p.tenant_id WHERE p.app_id=$1 AND a.enabled=true AND t.active=true`,[appId]);if(!q.rowCount)return json(res,200,{ready:false,revision:0,orderAcceptance:{enabled:false,minutes:5},stores:[],products:[],promotions:[],vacancies:[],notifications:[]},true);const orderAcceptance=await readAcceptanceSettings(pool,q.rows[0].tenant_id);const commercial=await publicCommercialNotifications(pool,appId).catch(error=>{if(error.code==='42P01')return {items:[]};throw error});return json(res,200,{ready:true,revision:q.rows[0].revision,notifications:commercial.items,...q.rows[0].payload,orderAcceptance,timeZone:DEFAULT_TENANT_TZ,promotions:(q.rows[0].payload.promotions||[]).filter(p=>promotionVisible(p,DEFAULT_TENANT_TZ)),stores:(q.rows[0].payload.stores||[]).map(s=>({
  ...withLiveHours(s,DEFAULT_TENANT_TZ),
  reservationSettings:{...(s.reservationSettings||{})}
 }))},true)}
@@ -285,6 +286,15 @@ async function admin(req,res,url){if(req.method==='POST'&&url.pathname==='/api/a
    return json(res,200,saved);
   }
   throw bad(405,'Método de avisos no permitido');
+ }
+ const orderAcceptanceMatch=url.pathname.match(/^\/api\/admin\/tenants\/([0-9a-f-]{36})\/order-acceptance-settings$/i)
+ if(orderAcceptanceMatch){
+  const tenantId=orderAcceptanceMatch[1];await tenantOf(user,tenantId)
+  if(req.method==='GET')return json(res,200,await readAcceptanceSettings(pool,tenantId))
+  if(req.method!=='POST')throw bad(405,'Método no permitido')
+  const saved=await saveAcceptanceSettings(pool,tenantId,await body(req))
+  await sql('INSERT INTO admin_audit(tenant_id,actor_user_id,action,target_id) VALUES($1,$2,$3,$4)',[tenantId,user.id,'ORDER_ACCEPTANCE_SETTINGS_UPDATED',tenantId])
+  return json(res,200,saved)
  }
  const checkoutSettings=url.pathname.match(/^\/api\/admin\/tenants\/([0-9a-f-]{36})\/checkout-settings$/i)
  if(checkoutSettings){
