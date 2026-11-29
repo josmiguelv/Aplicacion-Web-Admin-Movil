@@ -19,6 +19,7 @@ COPY --from=build /app/server ./server
 # No migration is invoked automatically by the application process.
 COPY --from=build /app/scripts/bootstrap-empty-admin-db.mjs ./scripts/bootstrap-empty-admin-db.mjs
 COPY --from=build /app/scripts/apply-acceptance-settings-migration.mjs ./scripts/apply-acceptance-settings-migration.mjs
+COPY --from=build /app/scripts/diagnose-nogales-availability-readonly.mjs ./scripts/diagnose-nogales-availability-readonly.mjs
 USER node
 EXPOSE 4000
 CMD ["sh", "-c", "node scripts/apply-acceptance-settings-migration.mjs && node server/index.mjs"]
