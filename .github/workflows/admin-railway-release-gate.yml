@@ -59,8 +59,9 @@ jobs:
         env:
           ADMIN_DATABASE_BOOTSTRAP_CONFIRM: INIT_EMPTY_ADMIN_DATABASE
         run: node scripts/bootstrap-empty-admin-db.mjs --apply-empty
-      - name: Idempotent acceptance schema migration on isolated database
+      - name: Upgrade simulation: apply acceptance migration to pre-025 isolated ledger
         run: |
+          node --input-type=module -e "import pg from 'pg';const c=new pg.Client({connectionString:process.env.DATABASE_URL});await c.connect();try{await c.query('BEGIN');await c.query('DROP TABLE mobile_interaction_acceptance');await c.query('DROP TABLE tenant_order_acceptance_settings');await c.query(\"DELETE FROM admin_schema_migrations WHERE filename='025-tenant-order-acceptance-settings.sql'\");await c.query('COMMIT')}catch(e){await c.query('ROLLBACK');throw e}finally{await c.end()}"
           node scripts/apply-acceptance-settings-migration.mjs
           node scripts/apply-acceptance-settings-migration.mjs
       - name: Verify ledger, reject accidental second bootstrap
