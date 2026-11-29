@@ -112,6 +112,7 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
  const [orderAcceptance,setOrderAcceptance]=useState<AcceptanceConfig>({enabled:false,minutes:5})
  const [acceptanceSaved,setAcceptanceSaved]=useState(false)
  const [paymentWaitMinutes,setPaymentWaitMinutes]=useState(10)
+ const [paymentTimeEnabled,setPaymentTimeEnabled]=useState(true)
  const [reminderCount,setReminderCount]=useState(2)
  const [remindersEnabled,setRemindersEnabled]=useState(false)
  const [reminderTitle,setReminderTitle]=useState('Tu compra está pendiente')
@@ -238,7 +239,7 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
    api<{items:ProductRow[]}>(`/api/admin/tenants/${id}/products`),
    api<{items:VacancyRow[]}>(`/api/admin/tenants/${id}/vacancies`),
    api<{items:{app_id:string;complaints_book_url:string|null}[]}>(`/api/admin/tenants/${id}/apps`),
-   api<{paymentWaitMinutes:number;reminderCount:number;remindersEnabled:boolean;reminderTitle:string;reminderMessage:string;reminder2Title:string;reminder2Message:string}>(`/api/admin/tenants/${id}/checkout-settings`),
+   api<{paymentWaitMinutes:number;paymentTimeEnabled:boolean;reminderCount:number;remindersEnabled:boolean;reminderTitle:string;reminderMessage:string;reminder2Title:string;reminder2Message:string}>(`/api/admin/tenants/${id}/checkout-settings`),
     api<AcceptanceConfig>(`/api/admin/tenants/${id}/order-acceptance-settings`)
   ])
   const warnings:string[]=[]
@@ -262,6 +263,7 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
   }else{setRegisteredAppIds([]);warnings.push('Aplicaciones')}
   if(checkout.status==='fulfilled'){
    setPaymentWaitMinutes(checkout.value.paymentWaitMinutes)
+    setPaymentTimeEnabled(checkout.value.paymentTimeEnabled!==false)
    setReminderCount(checkout.value.reminderCount)
    setRemindersEnabled(checkout.value.remindersEnabled)
    setReminderTitle(checkout.value.reminderTitle)
@@ -527,7 +529,25 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
  <><strong>{surveySummary[local.id].average.toFixed(1)} / 5</strong><small>({surveySummary[local.id].total} {surveySummary[local.id].total===1?'encuesta':'encuestas'})</small></>
  :surveySummaryError?'Encuestas no disponibles':surveySummary===null?'Consultando calificación…':'Sin encuestas'}</span><span className="ops-card-link">Configurar local <ArrowRight size={16}/></span></button>)}</div>
   </section>}
-  {(activeArea==='overview'||activeArea==='settings')&&<section className="ops-panel" aria-label="Tiempo de aceptación de pedidos inmediatos">
+  {(activeArea==='overview'||activeArea==='settings')&&<section className="ops-panel" aria-label="Tiempo de espera para pagar">
+    <h2><CreditCard size={19}/> Tiempo de espera para pagos</h2>
+    <p className="ops-hint">Configuración general para todas las sedes de la empresa, independiente del tiempo de aceptación.</p>
+    <label className="ops-check"><input type="checkbox" checked={paymentTimeEnabled}
+     onChange={e=>setPaymentTimeEnabled(e.target.checked)}/> Activar espera de pago</label>
+    {paymentTimeEnabled&&<label>Tiempo disponible para pagar (minutos)
+     <input type="number" min="5" max="30" step="1" value={paymentWaitMinutes}
+      onChange={e=>setPaymentWaitMinutes(Number(e.target.value))}/>
+    </label>}
+    {!paymentTimeEnabled&&<p className="ops-hint">Al aceptar el agente, el pedido puede continuar sin esperar el pago; no se certifica una transferencia ni un cobro real.</p>}
+    <button type="button" className="button button-primary" disabled={loading||!tenantId||!Number.isInteger(paymentWaitMinutes)||paymentWaitMinutes<5||paymentWaitMinutes>30}
+     onClick={()=>void act(async()=>{
+      const saved=await api<{paymentWaitMinutes:number;paymentTimeEnabled:boolean}>(`/api/admin/tenants/${tenantId}/checkout-settings`,'POST',{
+       paymentWaitMinutes,paymentTimeEnabled,reminderCount,remindersEnabled,reminderTitle,reminderMessage,reminder2Title,reminder2Message})
+      setPaymentWaitMinutes(saved.paymentWaitMinutes);setPaymentTimeEnabled(saved.paymentTimeEnabled)
+      setMessage('Tiempo de pago actualizado para toda la empresa; Android lo recibirá en el splash.')
+     })}>Guardar tiempo de pago</button>
+   </section>}
+   {(activeArea==='overview'||activeArea==='settings')&&<section className="ops-panel" aria-label="Tiempo de aceptación de pedidos inmediatos">
     <h2><Clock3 size={19}/> Tiempo máximo de aceptación de pedidos inmediatos</h2>
     <p className="ops-hint">Configuración de empresa para todas sus sedes. El tiempo de pago y las reservas no cambian.</p>
     <label className="integration-check"><input type="checkbox" checked={orderAcceptance.enabled}
@@ -876,11 +896,13 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
     </>}
    <div className="ops-payment-shared-time">
     <h3>Tiempo de espera para pagar · General</h3>
+    <label className="ops-check"><input type="checkbox" checked={paymentTimeEnabled} onChange={e=>setPaymentTimeEnabled(e.target.checked)}/> Activar tiempo de espera para realizar el pago</label>
     <p className="ops-hint">Una sola configuración para las tres modalidades y todas las sedes. Cada pedido inicia su plazo al llegar a la etapa de pago; no depende del horario del local.</p>
-    <label>Minutos para continuar con el pago
+    {paymentTimeEnabled&&<label>Minutos para continuar con el pago
      <input type="number" min="5" max="30" step="1" value={paymentWaitMinutes}
       onChange={e=>setPaymentWaitMinutes(Number(e.target.value))}/>
-    </label>
+    </label>}
+    {!paymentTimeEnabled&&<p className="ops-hint">La solicitud continuará automáticamente después de la aceptación del agente. No se confirma un cobro bancario ni un comprobante no verificado.</p>}
    </div>
    <button type="button" className="button button-primary"
     disabled={!paymentStore||loading||paymentLoading||!!paymentUploading||!!paymentLoadError||
@@ -892,10 +914,10 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
        storeId:paymentStore,mode:mode.key,methods:paymentConfigs[mode.key as PaymentMode].methods
       })
      }
-     const policy=await api<{paymentWaitMinutes:number;reminderCount:number;remindersEnabled:boolean;reminderTitle:string;reminderMessage:string;reminder2Title:string;reminder2Message:string}>(`/api/admin/tenants/${tenantId}/checkout-settings`,'POST',{
-      paymentWaitMinutes,reminderCount,remindersEnabled,reminderTitle,reminderMessage,reminder2Title,reminder2Message
+     const policy=await api<{paymentWaitMinutes:number;paymentTimeEnabled:boolean;reminderCount:number;remindersEnabled:boolean;reminderTitle:string;reminderMessage:string;reminder2Title:string;reminder2Message:string}>(`/api/admin/tenants/${tenantId}/checkout-settings`,'POST',{
+      paymentWaitMinutes,paymentTimeEnabled,reminderCount,remindersEnabled,reminderTitle,reminderMessage,reminder2Title,reminder2Message
      })
-     setPaymentWaitMinutes(policy.paymentWaitMinutes);setSavedArea('payments');requestPublication('formas de pago')
+     setPaymentWaitMinutes(policy.paymentWaitMinutes);setPaymentTimeEnabled(policy.paymentTimeEnabled);setSavedArea('payments');requestPublication('formas de pago')
     })}>Guardar formas de pago</button>
    <p className="ops-hint">Las imágenes se comparten por empresa; habilitar un método no verifica cobros ni conecta Izipay como pasarela. Publica cambios para actualizar el catálogo de la aplicación.</p>
   </section>)}
@@ -1004,10 +1026,10 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
    onChange={e=>setRemindersEnabled(e.target.checked)}/>
    Habilitar recordatorios personales automáticos</label>
   <div className="ops-grid">
-   <label>Tiempo para continuar con el pago (minutos)
+   {paymentTimeEnabled&&<label>Tiempo para continuar con el pago (minutos)
     <input type="number" min="5" max="30" step="1" value={paymentWaitMinutes}
      onChange={e=>setPaymentWaitMinutes(Number(e.target.value))}/>
-   </label>
+   </label>}
    <label>Cantidad de recordatorios
     <select value={reminderCount} disabled={!remindersEnabled} onChange={e=>setReminderCount(Number(e.target.value))}>
      <option value={0}>Sin recordatorios</option><option value={1}>1 recordatorio</option><option value={2}>2 recordatorios</option>
@@ -1056,9 +1078,9 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
    (reminderCount>0&&(!reminderTitle.trim()||reminderTitle.trim().length>120||!reminderMessage.trim()||reminderMessage.trim().length>500))||
    (reminderCount===2&&(!reminder2Title.trim()||reminder2Title.trim().length>120||!reminder2Message.trim()||reminder2Message.trim().length>500))}
    onClick={()=>void act(async()=>{
-    const r=await api<{paymentWaitMinutes:number;reminderCount:number;remindersEnabled:boolean;reminderTitle:string;reminderMessage:string;reminder2Title:string;reminder2Message:string}>(`/api/admin/tenants/${tenantId}/checkout-settings`,'POST',
-     {paymentWaitMinutes,reminderCount,remindersEnabled,reminderTitle,reminderMessage,reminder2Title,reminder2Message})
-    setPaymentWaitMinutes(r.paymentWaitMinutes);setReminderCount(r.reminderCount)
+    const r=await api<{paymentWaitMinutes:number;paymentTimeEnabled:boolean;reminderCount:number;remindersEnabled:boolean;reminderTitle:string;reminderMessage:string;reminder2Title:string;reminder2Message:string}>(`/api/admin/tenants/${tenantId}/checkout-settings`,'POST',
+     {paymentWaitMinutes,paymentTimeEnabled,reminderCount,remindersEnabled,reminderTitle,reminderMessage,reminder2Title,reminder2Message})
+    setPaymentWaitMinutes(r.paymentWaitMinutes);setPaymentTimeEnabled(r.paymentTimeEnabled);setReminderCount(r.reminderCount)
     setRemindersEnabled(r.remindersEnabled);setReminderTitle(r.reminderTitle);setReminderMessage(r.reminderMessage)
     setReminder2Title(r.reminder2Title);setReminder2Message(r.reminder2Message)
     setMessage('Configuración de recordatorios personales guardada para todas las sedes.')

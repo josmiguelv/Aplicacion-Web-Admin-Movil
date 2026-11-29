@@ -172,11 +172,14 @@ export function createMobileReservationsRoutes({pool,body,json,storeHours,delive
   if(decision?.decision==='ACCEPTED'){
    const policy=await checkoutPolicy(pool,row.tenant_id);
    const q=await pool.query(`UPDATE mobile_scheduled_orders SET
-    status='AWAITING_PAYMENT',agent_decision_message_id=$2,approved_at=now(),
-    payment_expires_at=now()+($3*interval '1 minute'),
-    hold_until=now()+($3*interval '1 minute'),updated_at=now()
+    status=CASE WHEN $4::boolean THEN 'AWAITING_PAYMENT' ELSE 'CONFIRMED' END,
+    agent_decision_message_id=$2,approved_at=now(),
+    payment_status=CASE WHEN $4::boolean THEN payment_status ELSE 'AUTO_APPROVED' END,
+    payment_expires_at=CASE WHEN $4::boolean THEN now()+($3*interval '1 minute') ELSE NULL END,
+    hold_until=CASE WHEN $4::boolean THEN now()+($3*interval '1 minute') ELSE hold_until END,
+    confirmed_at=CASE WHEN $4::boolean THEN confirmed_at ELSE now() END,updated_at=now()
     WHERE id=$1 AND status='AWAITING_AGENT' AND scheduled_at>now() AND hold_until>now()
-    RETURNING *`,[row.id,decision.id,policy.paymentWaitMinutes]);
+    RETURNING *`,[row.id,decision.id,policy.paymentWaitMinutes,policy.paymentTimeEnabled]);
    return q.rows[0]?{...row,...q.rows[0]}:expire(await findMine(row.app_id,row.id,row._accessKey));
   }
   // Closure without readable history does not prove rejection.
