@@ -19,7 +19,7 @@ const catalogs={
  [appB]:{tenant_id:tenantB,revision:9,payload:{stores:[{id:storeB,active:true,consultOrderAvailability:true}],products:[{id:product,name:'Pollo B',pricePen:40,active:true}]}}
 }
 function harness({capacity='AVAILABLE',scopes=['queue.availability.read','interactions.create','interactions.read','conversations.read','conversations.messages.write'],enabled=true,requests=true,open=true,count=1,
-  decisionMessage='',decisionMessages=null,remoteStatus='PENDING',operationalConversationStatus=null,cancelled=false,messageFailure=false,historyFailure=false,legacyText=null,closeEnabled=false,closeFailure=false,deliveryEnabled=true,pickupEnabled=true,acceptanceEnabled=false,acceptanceMinutes=5,acceptanceStartedAt=null,upstream={}}={}){
+  decisionMessage='',decisionMessages=null,remoteStatus='PENDING',operationalConversationStatus=null,cancelled=false,messageFailure=false,historyFailure=false,legacyText=null,closeEnabled=false,closeFailure=false,deliveryEnabled=true,pickupEnabled=true,publishedAvailability=true,acceptanceEnabled=false,acceptanceMinutes=5,acceptanceStartedAt=null,upstream={}}={}){
  const queries=[],remote=[]
  const createdIds=new Map()
  const terminalSessions=new Map()
@@ -37,7 +37,8 @@ function harness({capacity='AVAILABLE',scopes=['queue.availability.read','intera
   queries.push({sql,args})
   if(sql.includes('FROM published_catalogs p')){
    const row=catalogs[args[0]]
-   return {rowCount:row?1:0,rows:row?[row]:[]}
+   const copy=row?{...row,payload:{...row.payload,stores:row.payload.stores.map(store=>({...store,consultOrderAvailability:publishedAvailability}))}}:null
+   return {rowCount:copy?1:0,rows:copy?[copy]:[]}
   }
   if(sql.includes('FROM stores s JOIN tenants t')){
    const matches=(args[0]===tenantA&&args[1]===storeA)||(args[0]===tenantB&&args[1]===storeB)
@@ -129,6 +130,22 @@ test('UNAVAILABLE answers 200 false without creating a request',async()=>{
  const h=harness({capacity:'UNAVAILABLE'}),r=await h.call('GET',endpoint())
  assert.equal(r.code,200);assert.equal(r.payload.available,false);assert.equal(h.remote.length,1)
 })
+test('availability uses live scoped store mode even when published availability flag is stale',async()=>{
+ const live=harness({publishedAvailability:false,deliveryEnabled:true,pickupEnabled:false})
+ const response=await live.call('GET',endpoint())
+ assert.equal(response.code,200)
+ assert.equal(response.payload.available,true)
+ assert.deepEqual(live.remote.map(x=>x.operation),['capacity'])
+ const disabled=harness({publishedAvailability:true,deliveryEnabled:false,pickupEnabled:false})
+ const blocked=await disabled.call('GET',endpoint())
+ assert.equal(blocked.code,409)
+ assert.equal(disabled.remote.length,0)
+ const bothOff=harness({publishedAvailability:false,deliveryEnabled:false,pickupEnabled:false})
+ const off=await bothOff.call('GET',endpoint())
+ assert.equal(off.code,409)
+ assert.equal(bothOff.remote.length,0)
+})
+
 test('app cannot query the other tenant store, even when the store UUID is known',async()=>{
  const h=harness(),r=await h.call('GET',endpoint(storeB,appA))
  assert.equal(r.code,409);assert.equal(h.remote.length,0)
