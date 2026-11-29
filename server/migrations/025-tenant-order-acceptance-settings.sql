@@ -12,8 +12,7 @@ CREATE TABLE IF NOT EXISTS mobile_interaction_acceptance (
  tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
  app_id TEXT NOT NULL,
  store_id UUID NOT NULL,
- access_hash CHAR(64) NOT NULL CHECK (access_hash ~ '^[a-f0-9]{64}
-),
+ access_hash CHAR(64) NOT NULL CHECK (length(trim(access_hash))=64),
  acceptance_minutes INTEGER CHECK (acceptance_minutes BETWEEN 1 AND 30),
  started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
  FOREIGN KEY (app_id,tenant_id) REFERENCES mobile_apps(app_id,tenant_id) ON DELETE CASCADE,
