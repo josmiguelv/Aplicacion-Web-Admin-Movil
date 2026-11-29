@@ -435,12 +435,7 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
  const renderStoreEditor=()=>storeEditorOpen&&<div className="ops-sede-editor" id={store.id?`sede-editor-${store.id}`:'sede-editor-new'}>
   <div className="ops-inline"><h3>{store.id?(
    {details:'Datos y ubicación',hours:'Horario del local',delivery:'Delivery',pickup:'Recojo en tienda'}[storeFocus]
-  ):'Nueva sede'}</h3>
-   <button type="button" className="button button-secondary" onClick={()=>{
-    if(hasUnsavedStoreChanges&&!window.confirm('Hay cambios sin guardar. ¿Quieres cerrar el formulario?'))return
-    setStore(emptyStore());setStoreBaseline(JSON.stringify(emptyStore()));setStoreEditorOpen(false);setStoreSavedNotice(false)
-   }}>Cerrar</button>
-  </div>
+  ):'Nueva sede'}</h3></div>
   {hasUnsavedStoreChanges&&<p className="ops-unsaved" role="status">Tienes cambios sin guardar en esta sede.</p>}
   {storeFocus==='details'&&<section id="ops-store-details">
    <p className="ops-hint">Los campos marcados con * son obligatorios. Puedes guardar la sede activa o inactiva según su configuración.</p>
