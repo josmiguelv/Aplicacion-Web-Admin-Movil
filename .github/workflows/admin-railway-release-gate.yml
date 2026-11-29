@@ -1,9 +1,9 @@
 name: Admin Railway release gate (isolated)
 on:
   push:
-    branches: [chore/railway-production-readiness-20261128, fix/admin-web-security-hardening-20261128, deploy/integrador-railway-20261128, feat/integrador-self-service-password-20261128, fix/integrador-required-store-fields-20261128, fix/integrador-product-required-fields-20261128, fix/integrador-contextual-card-back-20261128, fix/integrador-router-backed-navigation-20261128, fix/integrador-ws-readonly-env-cleanup-20261128, fix/integrador-independent-communication-close-20261128]
+    branches: [chore/railway-production-readiness-20261128, fix/admin-web-security-hardening-20261128, deploy/integrador-railway-20261128, feat/integrador-self-service-password-20261128, fix/integrador-required-store-fields-20261128, fix/integrador-product-required-fields-20261128, fix/integrador-contextual-card-back-20261128, fix/integrador-router-backed-navigation-20261128, fix/integrador-ws-readonly-env-cleanup-20261128, fix/integrador-independent-communication-close-20261128, feat/integrador-tenant-acceptance-time-20261128]
   pull_request:
-    branches: [feat/b3-admin-mobile-ws-event-notify-20261128, chore/railway-production-readiness-20261128, fix/admin-web-security-hardening-20261128, deploy/integrador-railway-20261128, feat/integrador-self-service-password-20261128, fix/integrador-required-store-fields-20261128, fix/integrador-product-required-fields-20261128, fix/integrador-contextual-card-back-20261128, fix/integrador-router-backed-navigation-20261128, fix/integrador-ws-readonly-env-cleanup-20261128]
+    branches: [feat/b3-admin-mobile-ws-event-notify-20261128, chore/railway-production-readiness-20261128, fix/admin-web-security-hardening-20261128, deploy/integrador-railway-20261128, feat/integrador-self-service-password-20261128, fix/integrador-required-store-fields-20261128, fix/integrador-product-required-fields-20261128, fix/integrador-contextual-card-back-20261128, fix/integrador-router-backed-navigation-20261128, fix/integrador-ws-readonly-env-cleanup-20261128, fix/integrador-independent-communication-close-20261128]
   workflow_dispatch:
 
 jobs:
@@ -45,6 +45,7 @@ jobs:
           node scripts/bootstrap-empty-admin-db.mjs
           node --test server/mobile-interaction-ws.test.mjs
           node --test server/tuverso-mobile-connector.test.mjs
+          node --test server/tenant-order-acceptance.test.mjs
           node --test server/admin-web-security.test.mjs
           node --test server/admin-change-password.test.mjs
           node --test server/store-required-fields.test.mjs
@@ -56,9 +57,13 @@ jobs:
         env:
           ADMIN_DATABASE_BOOTSTRAP_CONFIRM: INIT_EMPTY_ADMIN_DATABASE
         run: node scripts/bootstrap-empty-admin-db.mjs --apply-empty
+      - name: Idempotent acceptance schema migration on isolated database
+        run: |
+          node scripts/apply-acceptance-settings-migration.mjs
+          node scripts/apply-acceptance-settings-migration.mjs
       - name: Verify ledger, reject accidental second bootstrap
         run: |
-          node --input-type=module -e "import pg from 'pg';const c=new pg.Client({connectionString:process.env.DATABASE_URL});await c.connect();const r=await c.query('SELECT count(*)::int AS n FROM admin_schema_migrations');if(r.rows[0].n!==24)process.exitCode=1;await c.end()"
+          node --input-type=module -e "import pg from 'pg';const c=new pg.Client({connectionString:process.env.DATABASE_URL});await c.connect();const r=await c.query('SELECT count(*)::int AS n FROM admin_schema_migrations');if(r.rows[0].n!==25)process.exitCode=1;await c.end()"
           if ADMIN_DATABASE_BOOTSTRAP_CONFIRM=INIT_EMPTY_ADMIN_DATABASE node scripts/bootstrap-empty-admin-db.mjs --apply-empty; then
             echo "ERROR: second bootstrap must fail on nonempty database"
             exit 1
