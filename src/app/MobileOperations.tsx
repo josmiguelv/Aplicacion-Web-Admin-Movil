@@ -11,6 +11,7 @@ type OpeningHours = Partial<Record<'sun'|'mon'|'tue'|'wed'|'thu'|'fri'|'sat',Day
 const weekdays = [{id:'mon',label:'Lunes'},{id:'tue',label:'Martes'},{id:'wed',label:'Miércoles'},{id:'thu',label:'Jueves'},{id:'fri',label:'Viernes'},{id:'sat',label:'Sábado'},{id:'sun',label:'Domingo'}] as const
 type StoreRow = { delivery_preparation_minutes:number|null;pickup_preparation_minutes:number|null;code: string; opening_hours: OpeningHours|null; consult_order_availability: boolean; id: string; name: string; address: string; active: boolean; delivery_enabled: boolean; pickup_enabled: boolean; dine_in_enabled: boolean; latitude: number | null; longitude: number | null; radius_km: number | null; delivery_rate_per_km_pen: number | null; delivery_fee_pen: number | null; delivery_pricing_mode: 'PER_KM'|'FIXED' }
 type ReservationSettings = {enabled:boolean;preparationMinutes:number|null}
+type AcceptanceConfig = {enabled:boolean;minutes:number}
 const blankReservation = ():ReservationSettings => ({enabled:false,preparationMinutes:null})
 type PromotionRow = {id:string;title:string;active:boolean;productId:string|null;startDate:string|null;endDate:string|null;startTime:string|null;endTime:string|null;weekdays:number[]|null;productName:string|null;productPricePen:number|null;productImageUrl:string|null;productActive:boolean|null}
 type ProductRow = {id:string;name:string;description:string;category:string;price_pen:number;image_url:string|null;active:boolean}
@@ -108,6 +109,8 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
  const [noticesLoading,setNoticesLoading]=useState(false)
  const [noticesError,setNoticesError]=useState('')
  const [noticesReload,setNoticesReload]=useState(0)
+ const [orderAcceptance,setOrderAcceptance]=useState<AcceptanceConfig>({enabled:false,minutes:5})
+ const [acceptanceSaved,setAcceptanceSaved]=useState(false)
  const [paymentWaitMinutes,setPaymentWaitMinutes]=useState(10)
  const [reminderCount,setReminderCount]=useState(2)
  const [remindersEnabled,setRemindersEnabled]=useState(false)
@@ -230,12 +233,13 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
  useEffect(()=>{if(!session)return;if(session.role==='SUPER_ADMIN'&&!embeddedSession)void api<{tenants:Tenant[]}>('/api/admin/tenants').then(r=>setTenants(r.tenants)).catch(e=>setError(e.message))},[session])
  const refresh=async(id=tenantId)=>{
   if(!id)return
-  const [st,pr,jobs,apps,checkout]=await Promise.allSettled([
+  const [st,pr,jobs,apps,checkout,acceptance]=await Promise.allSettled([
    api<{items:StoreRow[]}>(`/api/admin/tenants/${id}/stores`),
    api<{items:ProductRow[]}>(`/api/admin/tenants/${id}/products`),
    api<{items:VacancyRow[]}>(`/api/admin/tenants/${id}/vacancies`),
    api<{items:{app_id:string;complaints_book_url:string|null}[]}>(`/api/admin/tenants/${id}/apps`),
-   api<{paymentWaitMinutes:number;reminderCount:number;remindersEnabled:boolean;reminderTitle:string;reminderMessage:string;reminder2Title:string;reminder2Message:string}>(`/api/admin/tenants/${id}/checkout-settings`)
+   api<{paymentWaitMinutes:number;reminderCount:number;remindersEnabled:boolean;reminderTitle:string;reminderMessage:string;reminder2Title:string;reminder2Message:string}>(`/api/admin/tenants/${id}/checkout-settings`),
+    api<AcceptanceConfig>(`/api/admin/tenants/${id}/order-acceptance-settings`)
   ])
   const warnings:string[]=[]
   if(st.status==='fulfilled'){
@@ -265,7 +269,9 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
    setReminder2Title(checkout.value.reminder2Title)
    setReminder2Message(checkout.value.reminder2Message)
   }else warnings.push('Notificaciones / Seguimiento de pago (revisar migración 007)')
-  setModuleWarnings(warnings)
+  if(acceptance.status==='fulfilled'){setOrderAcceptance(acceptance.value);setAcceptanceSaved(false)}
+   else warnings.push('Tiempo de aceptación')
+   setModuleWarnings(warnings)
  }
 
  useEffect(()=>{
@@ -521,7 +527,29 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
  <><strong>{surveySummary[local.id].average.toFixed(1)} / 5</strong><small>({surveySummary[local.id].total} {surveySummary[local.id].total===1?'encuesta':'encuestas'})</small></>
  :surveySummaryError?'Encuestas no disponibles':surveySummary===null?'Consultando calificación…':'Sin encuestas'}</span><span className="ops-card-link">Configurar local <ArrowRight size={16}/></span></button>)}</div>
   </section>}
-  {activeArea==='overview'&&<section className="ops-workspace" aria-label="Notificaciones para el cliente">
+  {(activeArea==='overview'||activeArea==='settings')&&<section className="ops-panel" aria-label="Tiempo de aceptación de pedidos inmediatos">
+    <h2><Clock3 size={19}/> Tiempo máximo de aceptación de pedidos inmediatos</h2>
+    <p className="ops-hint">Configuración de empresa para todas sus sedes. El tiempo de pago y las reservas no cambian.</p>
+    <label className="integration-check"><input type="checkbox" checked={orderAcceptance.enabled}
+     onChange={event=>{setOrderAcceptance(value=>({...value,enabled:event.target.checked}));setAcceptanceSaved(false)}}/>
+     Activar tiempo máximo de aceptación del agente</label>
+    {orderAcceptance.enabled&&<label>Tiempo máximo (minutos)
+     <input type="number" min="1" max="30" step="1" required value={orderAcceptance.minutes}
+      onChange={event=>{setOrderAcceptance(value=>({...value,minutes:Number(event.target.value)}));setAcceptanceSaved(false)}}/>
+    </label>}
+    <p className="ops-hint">{orderAcceptance.enabled
+     ?'Android recibirá este límite al iniciar la aplicación. Si vence sin respuesta, se considera vencido el intento pendiente.'
+     :'Desactivado: no se aplica un tiempo máximo de aceptación por parte de Integrador.'}</p>
+    <button className="button button-primary" type="button"
+     disabled={loading||!tenantId||!Number.isInteger(orderAcceptance.minutes)||orderAcceptance.minutes<1||orderAcceptance.minutes>30}
+     onClick={()=>void act(async()=>{
+      const saved=await api<AcceptanceConfig>(`/api/admin/tenants/${tenantId}/order-acceptance-settings`,'POST',orderAcceptance)
+      setOrderAcceptance(saved);setAcceptanceSaved(true)
+      setMessage('Tiempo de aceptación guardado para todas las sedes de la empresa.')
+     })}>Guardar tiempo de aceptación</button>
+    {acceptanceSaved&&<p className="ops-hint" role="status">Configuración guardada. Android la recibe en la API de inicio, sin republicar el catálogo.</p>}
+   </section>}
+   {activeArea==='overview'&&<section className="ops-workspace" aria-label="Notificaciones para el cliente">
    <div className="ops-workspace-head"><div><h2>Notificaciones para el cliente</h2><p>Configuración de avisos al celular y recordatorios personales de pago para todas las sedes de la empresa.</p></div></div>
    <div className="ops-module-grid">
     <button type="button" className="ops-module-card" onClick={()=>chooseArea('commercial-notifications')}>
