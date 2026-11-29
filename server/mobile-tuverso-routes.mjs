@@ -5,6 +5,7 @@ import {createMobileInteraction,readMobileInteraction,readMobileInteractionMessa
 import {calculateOrderCart} from './mobile-order-availability.mjs'
 import {recordInteractionAcceptance,interactionAcceptanceStatus} from './tenant-order-acceptance.mjs'
 import {validReceiptImageUrl} from './payment-receipt-validation.mjs'
+import {projectVerifiedAgentChatMessages} from './mobile-agent-image-relay.mjs'
 import {receiptCapabilityPath,receiptIdFromCapabilityUrl,receiptSignature} from './receipt-access.mjs'
 import {bindPersonalDevice,beginCheckoutPayment,readCheckoutPayment,closeCheckoutPayment,checkoutSessionState} from './mobile-checkout-followups.mjs'
 
@@ -345,8 +346,7 @@ export function createMobileTuVersoRoutes({pool,body,json,storeOpen,
     const acceptance=operation==='status'&&messagesAvailable?
       await interactionAcceptanceStatus(pool,{...owner,accessHash:createHash('sha256').update(access).digest('hex')},messages):null
      const acceptanceExpired=acceptance?.expired===true&&['PENDING','ACCEPTED'].includes(remote.data.status)
-     const agentMessages=messages.filter(message=>message.direction==='OUTBOUND')
-     .map(message=>({id:message.id,text:message.text,createdAt:message.createdAt}))
+     const agentMessages=projectVerifiedAgentChatMessages(messages)
     return json(res,200,{interactionId,storeId:input.storeId,
      status:acceptanceExpired?'EXPIRED':remote.data.status,agentMessages,messagesAvailable,conversationState,
       ...(acceptance?{acceptance}:{}),
