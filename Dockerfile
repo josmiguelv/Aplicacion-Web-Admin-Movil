@@ -15,6 +15,7 @@ RUN node --check server/mobile-chat-image.mjs \
  && node scripts/bootstrap-empty-admin-db.mjs \
  && node --test server/mobile-chat-image.test.mjs \
  && node --test --test-name-pattern='chat image' server/mobile-tuverso-routes.test.mjs \
+ && node --test --test-name-pattern='explicit TEXT sends|Android sends title|payment receipt sends|receipt upload stores|both receipt routes block' server/mobile-tuverso-routes.test.mjs \
  && node --test --test-name-pattern='IMAGE S2S' server/tuverso-mobile-connector.test.mjs
 RUN pnpm build
 
