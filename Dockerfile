@@ -11,6 +11,8 @@ RUN node --check server/mobile-chat-image.mjs \
  && node --check server/mobile-tuverso-routes.mjs \
  && node --check server/tuverso-mobile-connector.mjs \
  && node --check server/index.mjs \
+ && node --check scripts/apply-acceptance-settings-migration.mjs \
+ && node scripts/bootstrap-empty-admin-db.mjs \
  && node --test server/mobile-chat-image.test.mjs \
  && node --test --test-name-pattern='chat image' server/mobile-tuverso-routes.test.mjs \
  && node --test --test-name-pattern='IMAGE S2S' server/tuverso-mobile-connector.test.mjs
