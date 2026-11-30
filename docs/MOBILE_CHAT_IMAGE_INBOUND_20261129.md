@@ -1,9 +1,11 @@
 # Integrador — imagen independiente del chat MOBILE_APP (29-11-2026)
 
 ## Alcance y estado
-Este documento corresponde **solamente** a Administrador Web / Integrador. La rama introduce el contrato de envío binario desde clientes MOBILE_APP y su entrega S2S a TU VERSO. No modifica Android ni TU VERSO. La funcionalidad debe tratarse como candidata hasta comprobar despliegue Railway SUCCESS y una prueba real autorizada.
+Este documento corresponde **solamente** a Administrador Web / Integrador. La rama introduce el contrato de envío binario desde clientes MOBILE_APP y su entrega S2S a TU VERSO. No modifica Android ni TU VERSO. El despliegue en Railway fue confirmado SUCCESS; la validación E2E con Android y un agente real sigue pendiente de una interacción de prueba autorizada.
 
-> **Producción:** esta capacidad fue puesta en marcha por Railway mediante migración 027; confirmar el commit vigente y el estado SUCCESS en el servicio `integrador-admin` antes de desplegar otros cambios. La disponibilidad real Android → TU VERSO debe validarse con una interacción de prueba autorizada.\n\nLa implementación reutiliza `product_images.content BYTEA` en PostgreSQL persistente, el contexto `tenant/appId/storeId`, la credencial S2S existente, el cliente de mensajes y la infraestructura de firmas derivada de `INTEGRATION_MASTER_KEY`, pero mantiene registros independientes en `mobile_chat_images`. No se usa disco efímero de Railway ni se crean interacciones nuevas. El chat es independiente de FORM y comprobantes de pago.
+> **Producción:** esta capacidad fue puesta en marcha por Railway mediante migración 027; confirmar el commit vigente y el estado SUCCESS en el servicio `integrador-admin` antes de desplegar otros cambios. La disponibilidad real Android → TU VERSO debe validarse con una interacción de prueba autorizada.
+
+La implementación reutiliza `product_images.content BYTEA` en PostgreSQL persistente, el contexto `tenant/appId/storeId`, la credencial S2S existente, el cliente de mensajes y la infraestructura de firmas derivada de `INTEGRATION_MASTER_KEY`, pero mantiene registros independientes en `mobile_chat_images`. No se usa disco efímero de Railway ni se crean interacciones nuevas. El chat es independiente de FORM y comprobantes de pago.
 
 ## Contrato que debe consumir Android
 
