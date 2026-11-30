@@ -9,6 +9,7 @@ COPY . .
 # Fail the candidate image build before touching the production database.
 RUN node --check server/mobile-chat-image.mjs \
  && node --check server/mobile-tuverso-routes.mjs \
+ && node --check server/mobile-interaction-ws.mjs \
  && node --check server/tuverso-mobile-connector.mjs \
  && node --check server/index.mjs \
  && node --check scripts/apply-acceptance-settings-migration.mjs \
@@ -16,7 +17,11 @@ RUN node --check server/mobile-chat-image.mjs \
  && node --test server/mobile-chat-image.test.mjs \
  && node --test --test-name-pattern='chat image' server/mobile-tuverso-routes.test.mjs \
  && node --test --test-name-pattern='explicit TEXT sends|Android sends title|payment receipt sends|receipt upload stores|both receipt routes block' server/mobile-tuverso-routes.test.mjs \
- && node --test --test-name-pattern='IMAGE S2S' server/tuverso-mobile-connector.test.mjs
+ && node --test --test-name-pattern='IMAGE S2S' server/tuverso-mobile-connector.test.mjs \
+ && node --test --test-name-pattern='outbound IMAGE S2S conversation' server/tuverso-mobile-connector.test.mjs \
+ && node --test server/mobile-agent-image-relay.test.mjs \
+ && node --test --test-name-pattern='outbound IMAGE status' server/mobile-tuverso-routes.test.mjs \
+ && node --test server/mobile-interaction-ws.test.mjs
 RUN pnpm build
 
 FROM node:22-bookworm-slim
