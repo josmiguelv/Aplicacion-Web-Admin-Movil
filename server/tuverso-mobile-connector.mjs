@@ -191,11 +191,11 @@ export async function sendMobileInteractionMessage(token,interactionId,{idempote
   let uri
   try{uri=new URL(imageUrl)}catch{throw Error('TUVERSO_IMAGE_INVALID')}
   if(uri.origin!=='https://integrador.integra-b2g.com'||
-     !/^\\/api\\/v1\\/mobile\\/chat-images\\/[0-9a-f-]{36}$/i.test(uri.pathname)||
+     !(uri.pathname.startsWith('/api/v1/mobile/chat-images/')&&/^[0-9a-f-]{36}$/i.test(uri.pathname.split('/').at(-1)))||
      uri.searchParams.size!==1||!/^[a-f0-9]{64}$/.test(uri.searchParams.get('s')||'')||
      uri.hash||form!==undefined||
      (text!==undefined&&(typeof text!=='string'||text.length>500||
-       /[\\x00-\\x1f]/.test(text))))throw Error('TUVERSO_IMAGE_INVALID')
+       /[\x00-\x1f]/.test(text))))throw Error('TUVERSO_IMAGE_INVALID')
  }else if(type!==undefined&&type!=='TEXT'||form!==undefined||imageUrl!==undefined||
     typeof text!=='string'||!text.trim()||text.length>8000||
     /[\x00-\x09\x0b-\x1f]/.test(text)){
