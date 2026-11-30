@@ -3,7 +3,7 @@
 ## Alcance y estado
 Este documento corresponde **solamente** a Administrador Web / Integrador. La rama introduce el contrato de envío binario desde clientes MOBILE_APP y su entrega S2S a TU VERSO. No modifica Android ni TU VERSO. La funcionalidad debe tratarse como candidata hasta comprobar despliegue Railway SUCCESS y una prueba real autorizada.
 
-La implementación reutiliza `product_images.content BYTEA` en PostgreSQL persistente, el contexto `tenant/appId/storeId`, la credencial S2S existente, el cliente de mensajes y la infraestructura de firmas derivada de `INTEGRATION_MASTER_KEY`, pero mantiene registros independientes en `mobile_chat_images`. No se usa disco efímero de Railway ni se crean interacciones nuevas. El chat es independiente de FORM y comprobantes de pago.
+> **Producción:** esta capacidad fue puesta en marcha por Railway mediante migración 027; confirmar el commit vigente y el estado SUCCESS en el servicio `integrador-admin` antes de desplegar otros cambios. La disponibilidad real Android → TU VERSO debe validarse con una interacción de prueba autorizada.\n\nLa implementación reutiliza `product_images.content BYTEA` en PostgreSQL persistente, el contexto `tenant/appId/storeId`, la credencial S2S existente, el cliente de mensajes y la infraestructura de firmas derivada de `INTEGRATION_MASTER_KEY`, pero mantiene registros independientes en `mobile_chat_images`. No se usa disco efímero de Railway ni se crean interacciones nuevas. El chat es independiente de FORM y comprobantes de pago.
 
 ## Contrato que debe consumir Android
 
@@ -57,7 +57,7 @@ Errores: `400` identificadores o texto inválidos; `403` titularidad/credencial 
 3. Bloqueo de asesoría por **clave de idempotencia de ese mensaje**; inserción transaccional de bytes en `product_images` y metadatos en `mobile_chat_images`, con unicidad por empresa/app/sede/interacción/clave.
 4. Generación de capacidad HTTPS firmada `GET /api/v1/mobile/chat-images/{imageId}?s={signature}` (firma HMAC propia, distinta de comprobantes). La URL no incluye bearer ni X-Order-Access-Key.
 5. S2S: `POST /api/v1/conversations/{interactionId}/messages`, headers `Authorization: Bearer <S2S>`, `Idempotency-Key`, JSON `{"type":"IMAGE","imageUrl":"https://integrador.integra-b2g.com/api/v1/mobile/chat-images/UUID?s=...","text":"Imagen adjunta"}`; `text` opcional.
-6. Confirmación local únicamente tras `messageId` UUID y acuse S2S. Los reintentos conservan el mismo `imageId`, URL e idempotencia.
+6. En fallos transitorios del transporte o HTTP 502/503/504 se permite **un** reintento interno con la misma UUID tras 150 ms; otras respuestas no se reintentan automáticamente. El cliente puede reintentar con la misma UUID después de un error.\n7. Confirmación local únicamente tras `messageId` UUID y acuse S2S. Los reintentos conservan el mismo `imageId`, URL e idempotencia.
 
 El media GET sirve `Content-Type` verificado, `nosniff`, `no-store`, `Content-Disposition:inline`. El archivo reside en PostgreSQL, de modo que sobrevive reinicios/despliegues. Las capacidades de acceso no expiran arbitrariamente para no romper el historial: su retención queda ligada a la conservación del historial y requiere borrado explícito coordinado (no hay política automática de limpieza). No compartir enlaces firmados ni registrarlos completos. Sin antivirus externo instalado: la defensa actual es tamaño acotado, cabeceras binarias permitidas, aislamiento, servido sin ejecutar contenido y rechazo de SVG/archivos arbitrarios; no afirmar que existe análisis antimalware profundo.
 
