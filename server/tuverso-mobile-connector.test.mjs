@@ -357,3 +357,40 @@ test('IMAGE S2S sends exact typed payload, bearer, same idempotency; text remain
   else process.env.TUVERSO_INTERACTIONS_TEST_URL=before.testUrl
  }
 })
+
+test('outbound IMAGE S2S conversation preserves original metadata while TEXT remains compatible',async()=>{
+ const old={mode:process.env.NODE_ENV,flag:process.env.TUVERSO_LIVE_REQUESTS_ENABLED,
+  target:process.env.TUVERSO_INTERACTIONS_TEST_URL}
+ process.env.NODE_ENV='test'
+ process.env.TUVERSO_LIVE_REQUESTS_ENABLED='true'
+ process.env.TUVERSO_INTERACTIONS_TEST_URL='http://127.0.0.1/tuverso'
+ const messageId=randomUUID(),tenantId=randomUUID(),imageId=randomUUID()
+ const imageUrl='https://api.tuverso.integra-b2g.com/api/v1/mobile-agent-images/'+tenantId+'/'+imageId+'?s='+'a'.repeat(64)
+ const messages=[
+  {id:messageId,direction:'OUTBOUND',type:'IMAGE',text:'📷 Imagen',imageUrl,
+   createdAt:'2026-11-30T21:00:00.000Z'},
+  {id:randomUUID(),direction:'OUTBOUND',text:'Hola',createdAt:'2026-11-30T21:00:01.000Z'},
+  {id:randomUUID(),direction:'OUTBOUND',type:'FORM',text:'Pedido',
+   createdAt:'2026-11-30T21:00:02.000Z'}
+ ]
+ try{
+  await withFetch(async(url,options)=>{
+   assert.equal(String(url),'http://127.0.0.1/tuverso/api/v1/conversations/'+xid+'?limit=100')
+   assert.equal(options.headers.Authorization,'Bearer '+token)
+   return ok({interactionId:xid,conversationId:xid,status:'PENDING',
+    messages,hasMore:false,nextCursor:null},200)
+  },async()=>{
+   const result=await readMobileInteractionMessages(token,xid)
+   assert.equal(result.ok,true)
+   assert.deepEqual(result.data.messages[0],messages[0])
+   assert.equal(result.data.messages[1].type,undefined)
+   assert.equal(result.data.messages[1].imageUrl,undefined)
+   assert.equal(result.data.messages[2].type,'FORM')
+  })
+ }finally{
+  for(const [key,name] of [['mode','NODE_ENV'],['flag','TUVERSO_LIVE_REQUESTS_ENABLED'],['target','TUVERSO_INTERACTIONS_TEST_URL']]){
+   if(old[key]===undefined)delete process.env[name]
+   else process.env[name]=old[key]
+  }
+ }
+})
