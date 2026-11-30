@@ -173,6 +173,7 @@ export function createMobileTuVersoRoutes({pool,body,json,storeOpen,
  enableCommunicationClose=()=>process.env.TUVERSO_MOBILE_COMM_CLOSE_ENABLED==='true',
  decrypt=decryptCredential,
  imageBody=null,imageMime=null,chatImageBody=readChatImageBody,receiptBaseUrl=()=>process.env.PUBLIC_API_BASE_URL,
+ chatPublicBaseUrl=()=>process.env.PUBLIC_API_BASE_URL,
  receiptMasterKey=()=>process.env.INTEGRATION_MASTER_KEY,
  checkMode=connectionMode,interactionMode=mobileInteractionMode,rateLimit=throttled}){
  async function context(appId,storeId,requireOpen=true){
@@ -373,7 +374,7 @@ export function createMobileTuVersoRoutes({pool,body,json,storeOpen,
         (text!==undefined&&(typeof text!=='string'||text.length>500||/[\x00-\x1f]/.test(text)))||
         [...url.searchParams.keys()].some(k=>!['appId','storeId'].includes(k)))
        throw fail(400,'Datos de imagen de chat inválidos')
-     const publicUrl=new URL(receiptBaseUrl())
+     const publicUrl=new URL(chatPublicBaseUrl())
      if(publicUrl.origin!=='https://integrador.integra-b2g.com'||publicUrl.pathname!=='/'||
         publicUrl.search||publicUrl.hash)throw fail(503,'URL pública del Integrador no configurada')
      // Signing-key preflight must precede uploading bytes.
