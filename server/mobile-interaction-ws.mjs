@@ -41,6 +41,15 @@ export function attachMobileInteractionWebSocket(server,{pool,decrypt=decryptCre
   if(group.running||shutdown)return
   group.running=true
   try{
+   // The outbound event may be committed before its IMAGE metadata.
+   // Schedule one bounded second REST-sync hint on the existing WS ticker,
+   // with no extra S2S polling and no second chat message.
+   for(const [interactionId,createdAt] of group.reconcile){
+    if(Date.now()-createdAt<Math.min(1500,Math.max(30,intervalMs)))continue
+    group.reconcile.delete(interactionId)
+    for(const item of group.clients)if(item.interactionId===interactionId)
+     send(item.client,{type:'INTERACTION_SYNC_REQUIRED',interactionId})
+   }
    let rounds=0
    do{
     const result=await pollEvents(group.token,{after:group.cursor,limit:MAX_EVENTS,wsReadOnly:true})
@@ -60,6 +69,8 @@ export function attachMobileInteractionWebSocket(server,{pool,decrypt=decryptCre
        if(item.sent.size>100)item.sent.delete(item.sent.values().next().value)
        send(item.client,{type:'INTERACTION_UPDATED',interactionId:event.interactionId,
         eventId:event.id,occurredAt:event.createdAt})
+       if(event.kind==='MESSAGE_OUTBOUND'&&!group.reconcile.has(event.interactionId))
+        group.reconcile.set(event.interactionId,Date.now())
       }
      }
     }
@@ -122,7 +133,7 @@ export function attachMobileInteractionWebSocket(server,{pool,decrypt=decryptCre
    subscriptions.add(item)
    let group=groups.get(groupKey)
    if(!group){
-    group={token:identity.token,cursor:null,ready:false,running:false,clients:new Set(),timer:null}
+    group={token:identity.token,cursor:null,ready:false,running:false,clients:new Set(),reconcile:new Map(),timer:null}
     groups.set(groupKey,group)
     group.timer=setInterval(()=>{void tick(group)},intervalMs)
     group.timer.unref?.()
