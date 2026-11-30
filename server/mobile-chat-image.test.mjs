@@ -22,7 +22,7 @@ test('chat image: separate persistent capability signature rejects tampering',()
  const signature=new URL('https://integrador.integra-b2g.com'+path).searchParams.get('s')
  assert.match(path,/^\/api\/v1\/mobile\/chat-images\//)
  assert.equal(verifyChatImageCapability(id,signature,master),true)
- assert.equal(verifyChatImageCapability(id,signature?.replace(/^./,'0'),master),false)
+ assert.equal(verifyChatImageCapability(id,(signature[0]==='0'?'1':'0')+signature.slice(1),master),false)
  assert.equal(verifyChatImageCapability('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',signature,master),false)
 })
 test('chat image: streamed upload enforces 5 MB before storing',async()=>{
