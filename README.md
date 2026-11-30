@@ -8,7 +8,7 @@ Repositorio de la plataforma administrativa multitenant y sus APIs comerciales. 
 - [Arquitectura SaaS](docs/ARQUITECTURA_ADMINISTRADOR_SAAS.md): componentes, perfiles, aislamiento, datos, flujos y límites actuales.
 - [Mapa de componentes y riesgos](docs/MAPA_COMPONENTES_Y_RIESGOS.md): dónde buscar para cambiar una función y qué validar.
 - [API Keys S2S](docs/API_KEYS_INTEGRACIONES.md): gestión y consumo de claves privadas para lectura de catálogo.
-- [Integraciones TU VERSO](docs/TUVERSO_INTEGRACIONES.md): configuración por empresa, custodia de credenciales y límites.
+- [Imágenes del chat móvil](docs/MOBILE_CHAT_IMAGE_INBOUND_20261129.md): subida JPEG/PNG/WebP, URL firmada, aislamiento e idempotencia S2S.\n- [Integraciones TU VERSO](docs/TUVERSO_INTEGRACIONES.md): configuración por empresa, custodia de credenciales y límites.
 - [API de disponibilidad](docs/MOBILE_ORDER_AVAILABILITY_API.md): contrato, estados, migración 006 y operación local.
 - [APIs móviles TU VERSO separadas](docs/MOBILE_TUVERSO_APIS_SEPARADAS.md): consulta por sede, inicio de interacción y prueba local Windows.
 
