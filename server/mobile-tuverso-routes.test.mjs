@@ -19,7 +19,7 @@ const catalogs={
  [appB]:{tenant_id:tenantB,revision:9,payload:{stores:[{id:storeB,active:true,consultOrderAvailability:true}],products:[{id:product,name:'Pollo B',pricePen:40,active:true}]}}
 }
 function harness({capacity='AVAILABLE',scopes=['queue.availability.read','interactions.create','interactions.read','conversations.read','conversations.messages.write'],enabled=true,requests=true,open=true,count=1,
-  decisionMessage='',decisionMessages=null,remoteStatus='PENDING',operationalConversationStatus=null,cancelled=false,messageFailure=false,historyFailure=false,legacyText=null,closeEnabled=false,closeFailure=false,deliveryEnabled=true,pickupEnabled=true,publishedAvailability=true,acceptanceEnabled=false,acceptanceMinutes=5,acceptanceStartedAt=null,upstream={}}={}){
+  decisionMessage='',decisionMessages=null,agentImages=[],remoteStatus='PENDING',operationalConversationStatus=null,cancelled=false,messageFailure=false,historyFailure=false,legacyText=null,closeEnabled=false,closeFailure=false,deliveryEnabled=true,pickupEnabled=true,publishedAvailability=true,acceptanceEnabled=false,acceptanceMinutes=5,acceptanceStartedAt=null,upstream={}}={}){
  const queries=[],remote=[]
  const createdIds=new Map()
  const terminalSessions=new Map()
@@ -112,6 +112,7 @@ function harness({capacity='AVAILABLE',scopes=['queue.availability.read','intera
   },
   readInteraction:async(token,id)=>{remote.push({operation:'read',token,id});if(upstream.read)return {ok:false,httpStatus:upstream.read};return {ok:true,data:{interactionId:id,status:remoteStatus,externalReference:referenceForTest,externalLocationId:'location-a',purpose:'ORDER_REQUEST',...(operationalConversationStatus?{operationalConversationStatus}:{})}}},
   readMessages:async(token,id)=>{remote.push({operation:'messages',token,id});if(historyFailure)return {ok:false,httpStatus:503,errorCode:'CONNECTION_FAILED'};return {ok:true,data:{interactionId:id,messages:[
+   ...agentImages,
    ...(Array.isArray(decisionMessages)?decisionMessages:(decisionMessage?[decisionMessage]:[])).map(text=>({id:randomUUID(),direction:'OUTBOUND',text,createdAt:new Date().toISOString()})),
    ...(cancelled?[{id:randomUUID(),direction:'INBOUND',text:'[Pollos B3 · Sistema] El cliente decidió modificar los productos. Esta solicitud de compra queda cancelada; no preparar ni cobrar. El asesor puede cerrar la atención.',createdAt:new Date().toISOString()}]:[]),
    ...(legacyText?[{id:randomUUID(),direction:'INBOUND',text:legacyText,createdAt:new Date().toISOString()}]:[])
@@ -1183,4 +1184,20 @@ test('chat image: simultaneous independent interactions never share upload/messa
  assert.notEqual(a.payload.messageId,b.payload.messageId)
  assert.equal(first.remote.filter(x=>x.value?.type==='IMAGE').length,1)
  assert.equal(second.remote.filter(x=>x.value?.type==='IMAGE').length,1)
+})
+
+test('outbound IMAGE status keeps signed URL and original id; TEXT still visible',async()=>{
+ const id=randomUUID(),access=randomUUID(),imageId=randomUUID(),tenantId=randomUUID(),msgId=randomUUID()
+ const imageUrl='https://api.tuverso.integra-b2g.com/api/v1/mobile-agent-images/'+tenantId+'/'+imageId+'?s='+'a'.repeat(64)
+ const original={id:msgId,direction:'OUTBOUND',type:'IMAGE',text:'📷 Imagen',imageUrl,
+  createdAt:'2026-11-30T21:00:00.000Z'}
+ const h=harness({agentImages:[original]})
+ h.setReference('mobile:'+createHash('sha256').update([tenantA,appA,storeA,access].join(':')).digest('hex').slice(0,48))
+ const response=await h.call('GET','/api/v1/mobile/interactions/'+id+'/status?appId='+appA+'&storeId='+storeA,{
+  headers:{'x-order-access-key':access}})
+ assert.equal(response.code,200)
+ assert.equal(response.payload.messagesAvailable,true)
+ assert.deepEqual(response.payload.agentMessages,[{id:msgId,text:'📷 Imagen',createdAt:original.createdAt,
+  type:'IMAGE',imageUrl}])
+ assert.equal(h.remote.filter(x=>x.operation==='messages').length,1)
 })
