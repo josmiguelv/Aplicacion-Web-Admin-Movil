@@ -2,7 +2,7 @@
 
 Este conjunto documenta el repositorio `josmiguelv/Aplicacion-Web-Admin-Movil`. El producto es una plataforma SaaS multitenant de INTEGRA B2G; Pollos B3 es un tenant potencial, no una dependencia ni una configuración inicial fija.
 
-## Índice
+## Índice\n\n- [Imágenes independientes del chat MOBILE_APP](MOBILE_CHAT_IMAGE_INBOUND_20261129.md): contrato Android, privacidad, entrega S2S y migración 027.
 
 | Documento | Consultar para |
 | --- | --- |
