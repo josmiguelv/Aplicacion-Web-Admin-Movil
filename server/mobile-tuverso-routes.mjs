@@ -6,6 +6,7 @@ import {calculateOrderCart} from './mobile-order-availability.mjs'
 import {recordInteractionAcceptance,interactionAcceptanceStatus} from './tenant-order-acceptance.mjs'
 import {validReceiptImageUrl} from './payment-receipt-validation.mjs'
 import {projectVerifiedAgentChatMessages} from './mobile-agent-image-relay.mjs'
+import {chatImageMime,readChatImageBody,chatImageCapabilityPath} from './mobile-chat-image.mjs'
 import {receiptCapabilityPath,receiptIdFromCapabilityUrl,receiptSignature} from './receipt-access.mjs'
 import {bindPersonalDevice,beginCheckoutPayment,readCheckoutPayment,closeCheckoutPayment,checkoutSessionState} from './mobile-checkout-followups.mjs'
 
@@ -218,7 +219,8 @@ export function createMobileTuVersoRoutes({pool,body,json,storeOpen,
   const messageMatch=url.pathname.match(/^\/api\/v1\/mobile\/interactions\/([0-9a-f-]{36})\/message$/i)
   const receiptMatch=url.pathname.match(/^\/api\/v1\/mobile\/interactions\/([0-9a-f-]{36})\/payment-receipt$/i)
   const receiptUploadMatch=url.pathname.match(/^\/api\/v1\/mobile\/interactions\/([0-9a-f-]{36})\/payment-receipt\/upload$/i)
-  if(!match&&!creating&&!statusMatch&&!messageMatch&&!receiptMatch&&!receiptUploadMatch)return false
+  const chatImageMatch=url.pathname.match(/^\/api\/v1\/mobile\/interactions\/([0-9a-f-]{36})\/chat-image$/i)
+  if(!match&&!creating&&!statusMatch&&!messageMatch&&!receiptMatch&&!receiptUploadMatch&&!chatImageMatch)return false
   try{
    rateLimit(req)
    if(match){
@@ -352,6 +354,106 @@ export function createMobileTuVersoRoutes({pool,body,json,storeOpen,
       ...(acceptance?{acceptance}:{}),
      ...(['OPEN','CLOSED','RESOLVED'].includes(operationalConversationStatus)?
       {operationalConversationStatus}:{})})
+   }
+   if(chatImageMatch){
+    // Single binary upload + S2S send; neither FORM nor payment receipt.
+    if(req.method!=='POST')throw fail(405,'Método no permitido')
+    if(interactionMode()!=='LIVE')throw fail(503,'Mensajes MOBILE_APP no habilitados')
+    const interactionId=chatImageMatch[1],appId=url.searchParams.get('appId'),
+     storeId=url.searchParams.get('storeId'),access=req.headers['x-order-access-key'],
+     idempotencyKey=req.headers['idempotency-key'],text=req.headers['x-chat-image-text']
+    const started=Date.now(),correlationId=VALID_UUID.test(idempotencyKey||'')?idempotencyKey:null
+    const trace=(event,extra={})=>console.info(JSON.stringify({event,interactionId,correlationId,
+     durationMs:Date.now()-started,...extra}))
+    try{
+     trace('MOBILE_CHAT_IMAGE_RECEIVED')
+     if(!APP.test(appId||'')||!VALID_UUID.test(storeId||'')||
+        !VALID_UUID.test(access||'')||!VALID_UUID.test(idempotencyKey||'')||
+        idempotencyKey===access||
+        (text!==undefined&&(typeof text!=='string'||text.length>500||/[\x00-\x1f]/.test(text)))||
+        [...url.searchParams.keys()].some(k=>!['appId','storeId'].includes(k)))
+       throw fail(400,'Datos de imagen de chat inválidos')
+     const publicUrl=new URL(receiptBaseUrl())
+     if(publicUrl.origin!=='https://integrador.integra-b2g.com'||publicUrl.pathname!=='/'||
+        publicUrl.search||publicUrl.hash)throw fail(503,'URL pública del Integrador no configurada')
+     // Signing-key preflight must precede uploading bytes.
+     try{chatImageCapabilityPath(interactionId,receiptMasterKey())}
+     catch{throw fail(503,'Firma de imágenes no configurada')}
+     const ctx=await context(appId,storeId,false)
+     const owner={interactionId,tenantId:ctx.tenantId,appId,storeId,accessKey:access}
+     const state=await checkoutSessionState(pool,owner)
+     if(['CANCELLED','EXPIRED','FINISHED'].includes(state))throw fail(409,'Comunicación cerrada')
+     const integration=await binding(ctx.tenantId,appId,storeId)
+     const remote=await readInteraction(integration.token,interactionId)
+     if(!remote.ok)throw fail(remote.httpStatus===404?404:remoteAuthStatus(remote),'Interacción no disponible')
+     if(!equals(remote.data?.externalReference,reference(ctx.tenantId,appId,storeId,access))||
+        remote.data?.externalLocationId!==integration.external_location_id||
+        remote.data?.purpose!=='ORDER_REQUEST')throw fail(403,'Interacción no autorizada')
+     if(['EXPIRED','REJECTED'].includes(remote.data.status)||
+        ['CLOSED','RESOLVED'].includes(remote.data.operationalConversationStatus))
+       throw fail(409,'La conversación no permite imágenes')
+     if(req.headers['content-type']!=='application/octet-stream')
+       throw fail(415,'Se requiere application/octet-stream')
+     const bytes=await readChatImageBody(req)
+     const mime=chatImageMime(bytes)
+     if(!mime)throw fail(415,'Imagen real JPEG, PNG o WebP requerida (máximo 5 MB)')
+     trace('MOBILE_CHAT_IMAGE_VALIDATED')
+     const digest=createHash('sha256').update(bytes).digest('hex')
+     // Advisory lock is per tenant + conversation + idempotency key only.
+     // Other chats, other messages and other customers remain independent.
+     const client=await pool.connect()
+     const scope=[ctx.tenantId,appId,storeId,interactionId,idempotencyKey].join(':')
+     let locked=false
+     try{
+      await client.query('SELECT pg_advisory_lock(hashtextextended($1,0))',[scope]);locked=true
+      let existing=await client.query(`SELECT image_id,content_sha256,text,message_id,state
+       FROM mobile_chat_images WHERE tenant_id=$1 AND app_id=$2 AND store_id=$3
+        AND interaction_id=$4 AND idempotency_key=$5`,
+       [ctx.tenantId,appId,storeId,interactionId,idempotencyKey])
+      let item=existing.rows[0]
+      if(item&&(item.content_sha256!==digest||(item.text??'')!==(text??'')))
+       throw fail(409,'Idempotency-Key ya utilizado para otra imagen')
+      if(!item){
+       await client.query('BEGIN')
+       try{
+        const img=await client.query('INSERT INTO product_images(tenant_id,mime,content) VALUES($1,$2,$3) RETURNING id',
+         [ctx.tenantId,mime,bytes])
+        const id=img.rows[0].id
+        await client.query(`INSERT INTO mobile_chat_images
+         (image_id,tenant_id,app_id,store_id,interaction_id,idempotency_key,content_sha256,text)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+         [id,ctx.tenantId,appId,storeId,interactionId,idempotencyKey,digest,text??null])
+        await client.query('COMMIT')
+        item={image_id:id,content_sha256:digest,text:text??null,state:'PENDING'}
+       }catch(error){await client.query('ROLLBACK');throw error}
+      }
+      trace('MOBILE_CHAT_IMAGE_STORED')
+      if(item.state==='DELIVERED'&&VALID_UUID.test(item.message_id||'')){
+       trace('MOBILE_CHAT_IMAGE_CONFIRMED',{httpStatus:200,replayed:true})
+       return json(res,200,{interactionId,delivered:true,messageId:item.message_id,type:'IMAGE',
+        imageId:item.image_id,replayed:true})
+      }
+      // Retry with the SAME key and persisted URL. Upstream idempotency is authoritative.
+      const imageUrl=publicUrl.origin+chatImageCapabilityPath(item.image_id,receiptMasterKey())
+      trace('MOBILE_CHAT_IMAGE_TUVERSO_REQUEST')
+      const result=await sendMessage(integration.token,interactionId,{
+       idempotencyKey,type:'IMAGE',imageUrl,...(text?{text}:{})})
+      trace('MOBILE_CHAT_IMAGE_TUVERSO_RESPONSE',{httpStatus:result.httpStatus??null})
+      if(!result.ok||!VALID_UUID.test(result.data?.messageId||''))
+       throw fail(result.httpStatus===409?409:remoteAuthStatus(result),'TU VERSO no confirmó la imagen')
+      await client.query(`UPDATE mobile_chat_images SET state='DELIVERED',message_id=$1,delivered_at=now()
+       WHERE image_id=$2 AND tenant_id=$3`,[result.data.messageId,item.image_id,ctx.tenantId])
+      trace('MOBILE_CHAT_IMAGE_CONFIRMED',{httpStatus:200})
+      return json(res,200,{interactionId,delivered:true,messageId:result.data.messageId,
+       imageId:item.image_id,type:'IMAGE',replayed:result.data.created===false})
+     }finally{
+      if(locked)await client.query('SELECT pg_advisory_unlock(hashtextextended($1,0))',[scope]).catch(()=>{})
+      client.release()
+     }
+    }catch(error){
+     trace('MOBILE_CHAT_IMAGE_FAILED',{httpStatus:safeError(error)})
+     throw error
+    }
    }
    if(receiptUploadMatch){
     if(req.method!=='POST')throw fail(405,'Método no permitido')
