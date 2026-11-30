@@ -100,7 +100,10 @@ function sanitizedData(kind,json){
        typeof m.text!=='string'||m.text.length>8000||typeof m.createdAt!=='string'))
     return null
   return {interactionId:data.interactionId,status:data.status,
-    messages:data.messages.map(m=>({id:m.id,direction:m.direction,text:m.text,createdAt:m.createdAt})),
+    messages:data.messages.map(m=>({id:m.id,direction:m.direction,text:m.text,createdAt:m.createdAt,
+     ...(m.direction==='OUTBOUND'&&m.type==='IMAGE'&&typeof m.imageUrl==='string'?
+      {type:'IMAGE',imageUrl:m.imageUrl}:{}),
+     ...(m.type==='FORM'?{type:'FORM'}:{})})),
     hasMore:data.hasMore===true,nextCursor:typeof data.nextCursor==='string'?data.nextCursor:null}
  }
  return null
