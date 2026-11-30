@@ -321,3 +321,39 @@ test('only read/verify/close are allowed with close flag while all order writes 
   }
  }
 })
+
+test('IMAGE S2S sends exact typed payload, bearer, same idempotency; text remains independent',async()=>{
+ const before={flag:process.env.TUVERSO_LIVE_REQUESTS_ENABLED,mode:process.env.NODE_ENV,
+  testUrl:process.env.TUVERSO_INTERACTIONS_TEST_URL}
+ process.env.TUVERSO_LIVE_REQUESTS_ENABLED='true'
+ process.env.NODE_ENV='test'
+ process.env.TUVERSO_INTERACTIONS_TEST_URL='http://127.0.0.1/tuverso'
+ const idempotencyKey=randomUUID()
+ const imageUrl='https://integrador.integra-b2g.com/api/v1/mobile/chat-images/'+randomUUID()+'?s='+'a'.repeat(64)
+ try{
+  await withFetch(async(url,opts)=>{
+   assert.equal(String(url),'http://127.0.0.1/tuverso/api/v1/conversations/'+xid+'/messages')
+   assert.equal(opts.headers.Authorization,'Bearer '+token)
+   assert.equal(opts.headers['Idempotency-Key'],idempotencyKey)
+   assert.deepEqual(JSON.parse(opts.body),{type:'IMAGE',imageUrl,text:'Imagen adjunta'})
+   return ok({messageId:randomUUID(),created:true})
+  },async()=>{
+   const result=await sendMobileInteractionMessage(token,xid,{type:'IMAGE',imageUrl,
+    text:'Imagen adjunta',idempotencyKey})
+   assert.equal(result.ok,true)
+  })
+  for(const invalid of [
+   imageUrl.replace('integrador.integra-b2g.com','attacker.invalid'),
+   imageUrl.replace('https://','http://'),
+   imageUrl+'&other=1'
+  ])await assert.rejects(()=>sendMobileInteractionMessage(token,xid,{
+   idempotencyKey:randomUUID(),type:'IMAGE',imageUrl:invalid}))
+ }finally{
+  if(before.flag===undefined)delete process.env.TUVERSO_LIVE_REQUESTS_ENABLED
+  else process.env.TUVERSO_LIVE_REQUESTS_ENABLED=before.flag
+  if(before.mode===undefined)delete process.env.NODE_ENV
+  else process.env.NODE_ENV=before.mode
+  if(before.testUrl===undefined)delete process.env.TUVERSO_INTERACTIONS_TEST_URL
+  else process.env.TUVERSO_INTERACTIONS_TEST_URL=before.testUrl
+ }
+})
