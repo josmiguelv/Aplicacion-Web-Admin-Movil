@@ -1150,3 +1150,37 @@ test('chat image: reject closed conversation and isolate wrong tenant and mismat
  const cross=await other.call('POST',chatImageEndpoint(id,appB,storeB),{headers:chatHeaders(key,access)})
  assert.equal(cross.code,403)
 })
+
+test('chat image: transient upstream failure retries same stored blob and idempotency key',async()=>{
+ const failure={message:503},h=harness({upstream:failure}),id=randomUUID(),access=randomUUID(),key=randomUUID()
+ const reference='mobile:'+createHash('sha256').update([tenantA,appA,storeA,access].join(':')).digest('hex').slice(0,48)
+ h.setReference(reference)
+ const headers=chatHeaders(key,access)
+ const initial=await h.call('POST',chatImageEndpoint(id),{headers})
+ assert.equal(initial.code,503)
+ assert.equal(h.queries.filter(x=>x.sql.startsWith('INSERT INTO product_images')).length,1)
+ failure.message=0
+ const retry=await h.call('POST',chatImageEndpoint(id),{headers})
+ assert.equal(retry.code,200)
+ assert.equal(h.queries.filter(x=>x.sql.startsWith('INSERT INTO product_images')).length,1)
+ assert.equal(h.remote.filter(x=>x.value?.type==='IMAGE').length,2)
+ assert.equal(h.remote.filter(x=>x.value?.type==='IMAGE').every(x=>x.value.idempotencyKey===key),true)
+ const settled=await h.call('POST',chatImageEndpoint(id),{headers})
+ assert.equal(settled.payload.replayed,true)
+ assert.equal(h.remote.filter(x=>x.value?.type==='IMAGE').length,2)
+})
+test('chat image: simultaneous independent interactions never share upload/message IDs',async()=>{
+ const first=harness(),second=harness()
+ const access1=randomUUID(),access2=randomUUID(),id1=randomUUID(),id2=randomUUID()
+ first.setReference('mobile:'+createHash('sha256').update([tenantA,appA,storeA,access1].join(':')).digest('hex').slice(0,48))
+ second.setReference('mobile:'+createHash('sha256').update([tenantA,appA,storeA,access2].join(':')).digest('hex').slice(0,48))
+ const [a,b]=await Promise.all([
+  first.call('POST',chatImageEndpoint(id1),{headers:chatHeaders(randomUUID(),access1)}),
+  second.call('POST',chatImageEndpoint(id2),{headers:chatHeaders(randomUUID(),access2)})
+ ])
+ assert.equal(a.code,200);assert.equal(b.code,200)
+ assert.equal(a.payload.interactionId,id1);assert.equal(b.payload.interactionId,id2)
+ assert.notEqual(a.payload.messageId,b.payload.messageId)
+ assert.equal(first.remote.filter(x=>x.value?.type==='IMAGE').length,1)
+ assert.equal(second.remote.filter(x=>x.value?.type==='IMAGE').length,1)
+})
