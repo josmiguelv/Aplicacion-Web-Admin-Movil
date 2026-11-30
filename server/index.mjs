@@ -19,6 +19,7 @@ import {validateRequiredStoreFields} from './store-required-fields.mjs'
 import {validateRequiredProductFields} from './product-required-fields.mjs'
 import {changeOwnPassword,validatePasswordChange} from './admin-change-password.mjs'
 import {verifyReceiptCapability} from './receipt-access.mjs'
+import {verifyChatImageCapability} from './mobile-chat-image.mjs'
 import {serveStatic} from './safe-static.mjs'
 import {applySecurityHeaders} from './web-security-headers.mjs'
 import {join} from 'node:path'
@@ -634,6 +635,24 @@ const apiServer=createServer(async(req,res)=>{applySecurityHeaders(res,{producti
   return json(res,200,await publicCommercialNotifications(pool,id),true);
  }
  if(url.pathname==='/api/v1/mobile/config')return await publicConfig(req,res,url)
+ const chatMedia=url.pathname.match(/^\/api\/v1\/mobile\/chat-images\/([0-9a-f-]{36})$/i)
+ if(chatMedia){
+  if(req.method!=='GET'&&req.method!=='HEAD')throw bad(405,'Método no permitido')
+  if([...url.searchParams.keys()].length!==1||
+    !verifyChatImageCapability(chatMedia[1],url.searchParams.get('s'),process.env.INTEGRATION_MASTER_KEY))
+   throw bad(403,'Imagen no autorizada')
+  const found=await sql(`SELECT i.mime,i.content FROM mobile_chat_images c
+   JOIN product_images i ON i.id=c.image_id AND i.tenant_id=c.tenant_id
+   JOIN tenants t ON t.id=c.tenant_id AND t.active=true
+   WHERE c.image_id=$1 LIMIT 1`,[chatMedia[1]])
+  if(found.rowCount!==1)throw bad(404,'Imagen no encontrada')
+  res.writeHead(200,{'Content-Type':found.rows[0].mime,
+   'Content-Length':found.rows[0].content.length,
+   'Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff',
+   'Content-Security-Policy':"default-src 'none'; sandbox",
+   'Content-Disposition':'inline'})
+  return res.end(req.method==='HEAD'?undefined:found.rows[0].content)
+ }
  const receiptMedia=url.pathname.match(/^\/api\/v1\/mobile\/payment-receipts\/images\/([0-9a-f-]{36})$/i)
  if(receiptMedia){
   if(req.method!=='GET')throw bad(405,'Método no permitido')
