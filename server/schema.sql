@@ -187,6 +187,27 @@ CREATE TABLE IF NOT EXISTS product_images (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_product_images_tenant ON product_images(tenant_id);
+-- Image chat attachments reuse persistent product_images bytes, but keep
+-- separate ownership and replay state from payment receipts.
+CREATE TABLE IF NOT EXISTS mobile_chat_images (
+ image_id UUID PRIMARY KEY REFERENCES product_images(id) ON DELETE CASCADE,
+ tenant_id UUID NOT NULL REFERENCES tenants(id),
+ app_id TEXT NOT NULL REFERENCES mobile_apps(app_id),
+ store_id UUID NOT NULL,
+ interaction_id UUID NOT NULL,
+ idempotency_key UUID NOT NULL,
+ content_sha256 TEXT NOT NULL CHECK (length(content_sha256)=64),
+ text TEXT,
+ message_id UUID,
+ state TEXT NOT NULL DEFAULT 'PENDING' CHECK (state IN ('PENDING','DELIVERED')),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ delivered_at TIMESTAMPTZ,
+ FOREIGN KEY (store_id,tenant_id) REFERENCES stores(id,tenant_id),
+ UNIQUE(tenant_id,app_id,store_id,interaction_id,idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS mobile_chat_images_history
+ ON mobile_chat_images(tenant_id,interaction_id,created_at DESC);
+
 -- Additive migration for existing admin databases; null means NOT CONFIGURED.
 ALTER TABLE stores ADD COLUMN IF NOT EXISTS opening_hours JSONB;
 ALTER TABLE stores ADD COLUMN IF NOT EXISTS delivery_preparation_minutes INTEGER CHECK(delivery_preparation_minutes BETWEEN 1 AND 240);
