@@ -5,6 +5,15 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
+# Only the image-chat contract and directly affected route/connector checks.
+# Fail the candidate image build before touching the production database.
+RUN node --check server/mobile-chat-image.mjs \
+ && node --check server/mobile-tuverso-routes.mjs \
+ && node --check server/tuverso-mobile-connector.mjs \
+ && node --check server/index.mjs \
+ && node --test server/mobile-chat-image.test.mjs \
+ && node --test --test-name-pattern='chat image' server/mobile-tuverso-routes.test.mjs \
+ && node --test --test-name-pattern='IMAGE S2S' server/tuverso-mobile-connector.test.mjs
 RUN pnpm build
 
 FROM node:22-bookworm-slim
