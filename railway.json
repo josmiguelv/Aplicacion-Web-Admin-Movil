@@ -1,8 +1,14 @@
 {
   "$schema": "https://railway.com/railway.schema.json",
-  "build": { "builder": "DOCKERFILE", "dockerfilePath": "Dockerfile" },
+  "build": {
+    "builder": "DOCKERFILE",
+    "dockerfilePath": "Dockerfile"
+  },
   "deploy": {
-    "preDeployCommand": ["sh -c 'node scripts/apply-acceptance-settings-migration.mjs && node scripts/apply-acceptance-settings-migration.mjs 026-tenant-payment-auto-continue.sql'"],
+    "preDeployCommand": [
+      "sh -c 'node scripts/apply-acceptance-settings-migration.mjs && node scripts/apply-acceptance-settings-migration.mjs 026-tenant-payment-auto-continue.sql'",
+      "node scripts/apply-acceptance-settings-migration.mjs 027-mobile-chat-images.sql"
+    ],
     "startCommand": "node server/index.mjs",
     "healthcheckPath": "/health/ready",
     "healthcheckTimeout": 120,
