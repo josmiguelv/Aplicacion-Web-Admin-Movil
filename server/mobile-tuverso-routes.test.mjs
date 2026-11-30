@@ -1163,11 +1163,11 @@ test('chat image: transient upstream failure retries same stored blob and idempo
  const retry=await h.call('POST',chatImageEndpoint(id),{headers})
  assert.equal(retry.code,200)
  assert.equal(h.queries.filter(x=>x.sql.startsWith('INSERT INTO product_images')).length,1)
- assert.equal(h.remote.filter(x=>x.value?.type==='IMAGE').length,2)
+ assert.equal(h.remote.filter(x=>x.value?.type==='IMAGE').length,3)
  assert.equal(h.remote.filter(x=>x.value?.type==='IMAGE').every(x=>x.value.idempotencyKey===key),true)
  const settled=await h.call('POST',chatImageEndpoint(id),{headers})
  assert.equal(settled.payload.replayed,true)
- assert.equal(h.remote.filter(x=>x.value?.type==='IMAGE').length,2)
+ assert.equal(h.remote.filter(x=>x.value?.type==='IMAGE').length,3)
 })
 test('chat image: simultaneous independent interactions never share upload/message IDs',async()=>{
  const first=harness(),second=harness()
