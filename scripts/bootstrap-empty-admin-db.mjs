@@ -18,8 +18,8 @@ const migrations=await Promise.all(files.map(async name=>{
  return {name,sha:sha256(raw),sql}
 }))
 function guard(ok,message){if(!ok)throw Error('NO-GO: '+message)}
-guard(files.length===25,'expected exactly 25 migration files (001,003..026)')
-guard(files[0].startsWith('001-')&&files.at(-1).startsWith('026-'),'unexpected migration range')
+guard(files.length===26,'expected exactly 26 migration files (001,003..027)')
+guard(files[0].startsWith('001-')&&files.at(-1).startsWith('027-'),'unexpected migration range')
 guard(!/^\\s*(?:BEGIN|COMMIT)\\s*;\\s*$/gmi.test(schema),
  'baseline must not contain transaction commands: outer rollback must be atomic')
 guard(migrations.every(m=>!/^\\s*(?:BEGIN|COMMIT)\\s*;\\s*$/gmi.test(m.sql)),
