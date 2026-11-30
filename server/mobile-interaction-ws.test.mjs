@@ -122,3 +122,27 @@ test('reconnection always requests authoritative REST reconciliation',async()=>{
   next.ws.terminate()
  }finally{await h.stop();await new Promise(resolve=>h.server.close(resolve))}
 })
+
+test('outbound event triggers exactly one delayed sync hint to refresh canonical IMAGE in same conversation',async()=>{
+ const h=setup();h.server.listen(0,'127.0.0.1');await once(h.server,'listening')
+ const clients=[]
+ try{
+  const ca=await connect(h.server.address().port,a.interactionId,a.key)
+  const cb=await connect(h.server.address().port,b.interactionId,b.key)
+  clients.push(ca.ws,cb.ws)
+  await until(()=>ca.incoming.some(x=>x.type==='INTERACTION_SYNC_REQUIRED')&&h.polls>=2)
+  const initialSync=ca.incoming.filter(x=>x.type==='INTERACTION_SYNC_REQUIRED').length
+  const event={id:randomUUID(),interactionId:a.interactionId,kind:'MESSAGE_OUTBOUND',
+    createdAt:new Date().toISOString()}
+  h.queue.push(event)
+  await until(()=>ca.incoming.some(x=>x.eventId===event.id))
+  await until(()=>ca.incoming.filter(x=>x.type==='INTERACTION_SYNC_REQUIRED').length===initialSync+1)
+  assert.equal(cb.incoming.filter(x=>x.type==='INTERACTION_SYNC_REQUIRED').length,1)
+  await sleep(100)
+  assert.equal(ca.incoming.filter(x=>x.type==='INTERACTION_SYNC_REQUIRED').length,initialSync+1)
+  assert.equal(ca.incoming.filter(x=>x.eventId===event.id).length,1)
+ }finally{
+  for(const ws of clients)ws.terminate()
+  await h.stop();await new Promise(resolve=>h.server.close(resolve))
+ }
+})
