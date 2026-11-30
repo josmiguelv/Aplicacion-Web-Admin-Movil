@@ -436,10 +436,17 @@ export function createMobileTuVersoRoutes({pool,body,json,storeOpen,
       }
       // Retry with the SAME key and persisted URL. Upstream idempotency is authoritative.
       const imageUrl=publicUrl.origin+chatImageCapabilityPath(item.image_id,receiptMasterKey())
+      const message={idempotencyKey,type:'IMAGE',imageUrl,...(text?{text}:{})}
       trace('MOBILE_CHAT_IMAGE_TUVERSO_REQUEST')
-      const result=await sendMessage(integration.token,interactionId,{
-       idempotencyKey,type:'IMAGE',imageUrl,...(text?{text}:{})})
+      let result=await sendMessage(integration.token,interactionId,message)
       trace('MOBILE_CHAT_IMAGE_TUVERSO_RESPONSE',{httpStatus:result.httpStatus??null})
+      // Only one bounded retry for transport failures/5xx; never switch keys.
+      if(!result.ok&&(result.httpStatus===null||[502,503,504].includes(result.httpStatus))){
+       await new Promise(resolve=>setTimeout(resolve,150))
+       trace('MOBILE_CHAT_IMAGE_TUVERSO_REQUEST',{retry:1})
+       result=await sendMessage(integration.token,interactionId,message)
+       trace('MOBILE_CHAT_IMAGE_TUVERSO_RESPONSE',{httpStatus:result.httpStatus??null,retry:1})
+      }
       if(!result.ok||!VALID_UUID.test(result.data?.messageId||''))
        throw fail(result.httpStatus===409?409:remoteAuthStatus(result),'TU VERSO no confirmó la imagen')
       await client.query(`UPDATE mobile_chat_images SET state='DELIVERED',message_id=$1,delivered_at=now()
@@ -448,8 +455,11 @@ export function createMobileTuVersoRoutes({pool,body,json,storeOpen,
       return json(res,200,{interactionId,delivered:true,messageId:result.data.messageId,
        imageId:item.image_id,type:'IMAGE',replayed:result.data.created===false})
      }finally{
-      if(locked)await client.query('SELECT pg_advisory_unlock(hashtextextended($1,0))',[scope]).catch(()=>{})
-      client.release()
+      let unlockFailure=null
+      if(locked)try{await client.query('SELECT pg_advisory_unlock(hashtextextended($1,0))',[scope])}
+       catch(error){unlockFailure=error}
+      // Never return a connection retaining an advisory lock to the shared pool.
+      client.release(unlockFailure||undefined)
      }
     }catch(error){
      trace('MOBILE_CHAT_IMAGE_FAILED',{httpStatus:safeError(error)})
