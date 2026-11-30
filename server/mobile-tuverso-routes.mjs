@@ -172,7 +172,7 @@ export function createMobileTuVersoRoutes({pool,body,json,storeOpen,
  sendMessage=sendMobileInteractionMessage,closeCommunication=closeMobileInteractionCommunication,
  enableCommunicationClose=()=>process.env.TUVERSO_MOBILE_COMM_CLOSE_ENABLED==='true',
  decrypt=decryptCredential,
- imageBody=null,imageMime=null,receiptBaseUrl=()=>process.env.PUBLIC_API_BASE_URL,
+ imageBody=null,imageMime=null,chatImageBody=readChatImageBody,receiptBaseUrl=()=>process.env.PUBLIC_API_BASE_URL,
  receiptMasterKey=()=>process.env.INTEGRATION_MASTER_KEY,
  checkMode=connectionMode,interactionMode=mobileInteractionMode,rateLimit=throttled}){
  async function context(appId,storeId,requireOpen=true){
@@ -394,7 +394,7 @@ export function createMobileTuVersoRoutes({pool,body,json,storeOpen,
        throw fail(409,'La conversación no permite imágenes')
      if(req.headers['content-type']!=='application/octet-stream')
        throw fail(415,'Se requiere application/octet-stream')
-     const bytes=await readChatImageBody(req)
+     const bytes=await chatImageBody(req)
      const mime=chatImageMime(bytes)
      if(!mime)throw fail(415,'Imagen real JPEG, PNG o WebP requerida (máximo 5 MB)')
      trace('MOBILE_CHAT_IMAGE_VALIDATED')
