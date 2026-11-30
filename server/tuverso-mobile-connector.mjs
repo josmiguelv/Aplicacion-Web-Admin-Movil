@@ -181,12 +181,22 @@ function validMobileForm(form){
  }
  return true
 }
-export async function sendMobileInteractionMessage(token,interactionId,{idempotencyKey,text,type,form}){
+export async function sendMobileInteractionMessage(token,interactionId,{idempotencyKey,text,type,form,imageUrl}){
  if(!id(interactionId)||!id(idempotencyKey))throw Error('TUVERSO_MESSAGE_INVALID')
- const isForm=type==='FORM'
+ const isForm=type==='FORM',isImage=type==='IMAGE'
  if(isForm){
-  if(text!==undefined||!validMobileForm(form))throw Error('TUVERSO_FORM_INVALID')
- }else if(type!==undefined&&type!=='TEXT'||form!==undefined||
+  if(text!==undefined||imageUrl!==undefined||!validMobileForm(form))throw Error('TUVERSO_FORM_INVALID')
+ }else if(isImage){
+  // Exact public origin and dedicated signed media endpoint; never arbitrary URLs.
+  let uri
+  try{uri=new URL(imageUrl)}catch{throw Error('TUVERSO_IMAGE_INVALID')}
+  if(uri.origin!=='https://integrador.integra-b2g.com'||
+     !/^\\/api\\/v1\\/mobile\\/chat-images\\/[0-9a-f-]{36}$/i.test(uri.pathname)||
+     uri.searchParams.size!==1||!/^[a-f0-9]{64}$/.test(uri.searchParams.get('s')||'')||
+     uri.hash||form!==undefined||
+     (text!==undefined&&(typeof text!=='string'||text.length>500||
+       /[\\x00-\\x1f]/.test(text))))throw Error('TUVERSO_IMAGE_INVALID')
+ }else if(type!==undefined&&type!=='TEXT'||form!==undefined||imageUrl!==undefined||
     typeof text!=='string'||!text.trim()||text.length>8000||
     /[\x00-\x09\x0b-\x1f]/.test(text)){
   // Preserve legacy free-text messages for cancellation and older clients.
@@ -194,7 +204,8 @@ export async function sendMobileInteractionMessage(token,interactionId,{idempote
  }
  return perform(token,'message',`/api/v1/conversations/${interactionId}/messages`,{
   method:'POST',idempotencyKey,
-  requestBody:isForm?{type:'FORM',form}:type==='TEXT'?{type:'TEXT',text}:{text},
+  requestBody:isForm?{type:'FORM',form}:isImage?{type:'IMAGE',imageUrl,...(text?{text}:{})}:
+   type==='TEXT'?{type:'TEXT',text}:{text},
  })
 }
 /** Explicit transport termination. Never changes agent status or capacity. */
