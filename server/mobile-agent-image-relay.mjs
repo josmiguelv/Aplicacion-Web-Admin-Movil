@@ -13,7 +13,7 @@ export function verifiedAgentImageUrl(value){
     parts.length!==6||parts[1]!=='api'||parts[2]!=='v1'||
     parts[3]!=='mobile-agent-images'||!UUID.test(parts[4])||!UUID.test(parts[5])||
     u.searchParams.size!==1||!HEX.test(u.searchParams.get('s')||''))return null
-  return u.href
+  return value // Preserve TU VERSO's signed URL byte-for-byte; never reconstruct
  }catch{return null}
 }
 export function projectVerifiedAgentChatMessages(messages){
