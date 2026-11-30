@@ -1,0 +1,38 @@
+name: Integrador MOBILE_APP inbound chat image focused
+on:
+  push:
+    branches: [feat/integrador-mobile-chat-image-inbound-20261129]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  chat-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - name: Install locked packages
+        run: pnpm install --frozen-lockfile
+      - name: Syntax of changed server modules
+        run: |
+          node --check server/mobile-chat-image.mjs
+          node --check server/mobile-tuverso-routes.mjs
+          node --check server/tuverso-mobile-connector.mjs
+          node --check server/index.mjs
+          node --check scripts/apply-acceptance-settings-migration.mjs
+          node --check scripts/bootstrap-empty-admin-db.mjs
+      - name: Only binary image and route tests
+        run: |
+          node --test server/mobile-chat-image.test.mjs
+          node --test --test-name-pattern='chat image' server/mobile-tuverso-routes.test.mjs
+          node --test --test-name-pattern='IMAGE' server/tuverso-mobile-connector.test.mjs
+      - name: Compile production code touched by this change
+        run: pnpm build
