@@ -24,12 +24,28 @@ function harness({capacity='AVAILABLE',scopes=['queue.availability.read','intera
  const createdIds=new Map()
  const terminalSessions=new Map()
  const acceptanceRecords=new Map()
+ const chatImageRows=new Map()
+ let chatImageIdCount=0
  let referenceForTest=''
  const pool={async connect(){return {
   async query(sql,args){
    queries.push({sql,args})
    if(sql==='BEGIN'||sql==='COMMIT'||sql==='ROLLBACK')return {rowCount:0,rows:[]}
-   if(sql.startsWith('INSERT INTO product_images'))return {rowCount:1,rows:[{id:'99999999-9999-4999-8999-999999999999'}]}
+   if(sql.startsWith('SELECT pg_advisory_lock')||sql.startsWith('SELECT pg_advisory_unlock'))return {rowCount:1,rows:[]}
+   if(sql.includes('FROM mobile_chat_images WHERE tenant_id=')){
+    const row=chatImageRows.get(args.join('|'))
+    return {rowCount:row?1:0,rows:row?[row]:[]}
+   }
+   if(sql.startsWith('INSERT INTO mobile_chat_images')){
+    chatImageRows.set([args[1],args[2],args[3],args[4],args[5]].join('|'),
+     {image_id:args[0],content_sha256:args[6],text:args[7],state:'PENDING',message_id:null})
+    return {rowCount:1,rows:[]}
+   }
+   if(sql.startsWith("UPDATE mobile_chat_images SET state='DELIVERED'")){
+    for(const row of chatImageRows.values())if(row.image_id===args[1]){row.state='DELIVERED';row.message_id=args[0]}
+    return {rowCount:1,rows:[]}
+   }
+   if(sql.startsWith('INSERT INTO product_images'))return {rowCount:1,rows:[{id:++chatImageIdCount===1?'99999999-9999-4999-8999-999999999999':randomUUID()}]}
    if(sql.startsWith('INSERT INTO mobile_payment_receipt_images'))return {rowCount:1,rows:[]}
    throw Error('Unexpected receipt SQL: '+sql)
   },release(){}
@@ -79,6 +95,8 @@ function harness({capacity='AVAILABLE',scopes=['queue.availability.read','intera
  const route=createMobileTuVersoRoutes({pool,body:async req=>req.body,
   json:(res,code,payload)=>{res.reply={code,payload}},
   imageBody:async req=>req.rawImage||Buffer.from('ffd8ffe0','hex'),imageMime:()=> 'image/jpeg',
+  chatImageBody:async req=>req.rawImage,
+  chatPublicBaseUrl:()=> 'https://integrador.integra-b2g.com',
   receiptBaseUrl:()=> 'https://admin.example.com',
   receiptMasterKey:()=>receiptTestMasterKey,
   storeOpen:()=>open,checkMode:()=>enabled?'LIVE':'DISABLED',
@@ -106,7 +124,7 @@ function harness({capacity='AVAILABLE',scopes=['queue.availability.read','intera
   }
  })
  const call=async(method,path,{payload,headers}={})=>{
-  const req={method,body:payload,rawImage:Buffer.from('ffd8ffe0','hex'),headers:headers||{},socket:{remoteAddress:'synthetic'}}
+  const req={method,body:payload,rawImage:Buffer.from('ffd8ffe0000000000000ffd9','hex'),headers:headers||{},socket:{remoteAddress:'synthetic'}}
   const res={}
   const handled=await route({req,res,url:new URL('http://local.test'+path)})
   assert.equal(handled,undefined)
@@ -1098,4 +1116,37 @@ test('direct immediate-order timeout is returned only for an enabled company and
  const invalid=await h.call('GET','/api/v1/mobile/interactions/'+created.payload.interactionId+'/status?appId='+appA+'&storeId='+storeA,{
   headers:{'x-order-access-key':randomUUID()}})
  assert.equal(invalid.code,403)
+})
+
+const chatImageEndpoint=(id=randomUUID(),app=appA,store=storeA)=>
+ '/api/v1/mobile/interactions/'+id+'/chat-image?appId='+app+'&storeId='+store
+const chatHeaders=(key=randomUUID(),access=randomUUID(),extra={})=>({
+ 'x-order-access-key':access,'idempotency-key':key,'content-type':'application/octet-stream',...extra})
+test('chat image: upload + TU VERSO IMAGE acknowledgment with persisted URL, text unchanged',async()=>{
+ const h=harness(),id=randomUUID(),key=randomUUID(),access=randomUUID()
+ const expected='mobile:'+createHash('sha256').update([tenantA,appA,storeA,access].join(':')).digest('hex').slice(0,48)
+ h.setReference(expected)
+ const first=await h.call('POST',chatImageEndpoint(id),{headers:chatHeaders(key,access,{'x-chat-image-text':'Imagen adjunta'})})
+ assert.equal(first.code,200);assert.equal(first.payload.type,'IMAGE')
+ assert.equal(first.payload.delivered,true)
+ const sent=h.remote.filter(x=>x.operation==='plainText')
+ assert.equal(sent.length,0)
+ const upstream=h.remote.find(x=>x.value?.type==='IMAGE')
+ assert.equal(upstream.value.idempotencyKey,key)
+ assert.equal(upstream.value.text,'Imagen adjunta')
+ assert.match(upstream.value.imageUrl,/^https:\/\/integrador\.integra-b2g\.com\/api\/v1\/mobile\/chat-images\//)
+ const second=await h.call('POST',chatImageEndpoint(id),{headers:chatHeaders(key,access,{'x-chat-image-text':'Imagen adjunta'})})
+ assert.equal(second.code,200);assert.equal(second.payload.replayed,true)
+ assert.equal(h.remote.filter(x=>x.value?.type==='IMAGE').length,1)
+})
+test('chat image: reject closed conversation and isolate wrong tenant and mismatched replay bytes',async()=>{
+ const id=randomUUID(),access=randomUUID(),key=randomUUID()
+ const reference='mobile:'+createHash('sha256').update([tenantA,appA,storeA,access].join(':')).digest('hex').slice(0,48)
+ const closed=harness({operationalConversationStatus:'CLOSED'});closed.setReference(reference)
+ const denied=await closed.call('POST',chatImageEndpoint(id),{headers:chatHeaders(key,access)})
+ assert.equal(denied.code,409)
+ assert.equal(closed.remote.some(x=>x.value?.type==='IMAGE'),false)
+ const other=harness();other.setReference(reference)
+ const cross=await other.call('POST',chatImageEndpoint(id,appB,storeB),{headers:chatHeaders(key,access)})
+ assert.equal(cross.code,403)
 })
