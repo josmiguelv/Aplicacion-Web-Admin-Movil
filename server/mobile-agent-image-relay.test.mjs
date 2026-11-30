@@ -30,3 +30,16 @@ test('image available only on verified OUTBOUND row; text and decisions preserve
   {id:'m2',text:'aceptar',createdAt:'2026-11-29'},
  ])
 })
+
+test('same outbound ID upgrades from text-only to IMAGE without duplicate or URL mutation',()=>{
+ const messageId='88c62dc4-1848-4dbb-8eb7-3c5a64ef83c3'
+ const base={id:messageId,direction:'OUTBOUND',text:'📷 Imagen',createdAt:'2026-11-30T21:00:00.000Z'}
+ const initial=projectVerifiedAgentChatMessages([base])
+ const canonical=projectVerifiedAgentChatMessages([{...base,type:'IMAGE',imageUrl:signed}])
+ assert.equal(initial.length,1)
+ assert.equal(canonical.length,1)
+ assert.equal(initial[0].id,canonical[0].id)
+ assert.equal(canonical[0].imageUrl,signed)
+ assert.equal(canonical[0].type,'IMAGE')
+ assert.equal(canonical[0].text,'📷 Imagen')
+})
