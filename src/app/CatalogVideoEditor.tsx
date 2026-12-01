@@ -26,7 +26,7 @@ export function CatalogVideoEditor({tenantId,targetId,kind,onChanged}:Props){
     ...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})})
    const data=await response.json()
    if(!response.ok)throw Error(data.error||'No se pudo actualizar el video')
-   setMedia(previous=>method==='DELETE'?{videoId:null,enabled:false}:{...previous,...data})
+   setMedia(previous=>method==='DELETE'?{videoId:null,enabled:false}:{...(previous||{videoId:null,enabled:false}),...data})
    setVersion(v=>v+1)
    onChanged()
   }catch(e){setError(e instanceof Error?e.message:'No se pudo actualizar')}
@@ -46,7 +46,7 @@ export function CatalogVideoEditor({tenantId,targetId,kind,onChanged}:Props){
    try{
     const value=JSON.parse(xhr.responseText)
     if(xhr.status!==201)throw Error(value.error||'El video no fue aceptado')
-    setMedia(value);setVersion(v=>v+1);onChanged()
+    setMedia(value);setVersion(v=>v+1);if(value.enabled===true)onChanged()
    }catch(e){setError(e instanceof Error?e.message:'No se pudo publicar el archivo')}
    setBusy(false);setProgress(null);uploadRef.current=null
   }
