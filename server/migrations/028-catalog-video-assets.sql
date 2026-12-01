@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS catalog_video_assets (
  duration_seconds NUMERIC(7,2) NOT NULL CHECK (duration_seconds BETWEEN 0.5 AND 15),
  size_bytes INTEGER NOT NULL CHECK(size_bytes BETWEEN 1 AND 2097152),
  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ published_at TIMESTAMPTZ,
  UNIQUE(id,tenant_id)
 );
 CREATE INDEX IF NOT EXISTS catalog_video_assets_tenant ON catalog_video_assets(tenant_id);
