@@ -7,7 +7,8 @@
   "deploy": {
     "preDeployCommand": [
       "sh -c 'node scripts/apply-acceptance-settings-migration.mjs && node scripts/apply-acceptance-settings-migration.mjs 026-tenant-payment-auto-continue.sql'",
-      "node scripts/apply-acceptance-settings-migration.mjs 027-mobile-chat-images.sql"
+      "node scripts/apply-acceptance-settings-migration.mjs 027-mobile-chat-images.sql",
+      "node scripts/apply-acceptance-settings-migration.mjs 028-catalog-video-assets.sql"
     ],
     "startCommand": "node server/index.mjs",
     "healthcheckPath": "/health/ready",
