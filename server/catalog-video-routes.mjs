@@ -63,13 +63,20 @@ export function createCatalogVideoRoutes({pool,tenantOf,json,actor=()=>null}){
       (tenant_id,content,width,height,duration_seconds,size_bytes)
       VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,[tenantId,bytes,meta.width,meta.height,meta.durationSeconds,meta.sizeBytes])
      const videoId=inserted.rows[0].id
-     const previous=await client.query(`SELECT enabled FROM ${spec.binding}
+     const previous=await client.query(`SELECT video_id,enabled FROM ${spec.binding}
       WHERE tenant_id=$1 AND ${spec.key}=$2`,[tenantId,id])
      const enabled=previous.rows[0]?.enabled===true
      await client.query(`INSERT INTO ${spec.binding}(tenant_id,${spec.key},video_id,enabled)
       VALUES($1,$2,$3,$4)
       ON CONFLICT(tenant_id,${spec.key}) DO UPDATE SET video_id=EXCLUDED.video_id,
       enabled=EXCLUDED.enabled,updated_at=now()`,[tenantId,id,videoId,enabled])
+     if(previous.rows[0]?.video_id){
+      await client.query(`DELETE FROM catalog_video_assets a WHERE a.id=$1 AND a.tenant_id=$2
+       AND a.published_at IS NULL
+       AND NOT EXISTS(SELECT 1 FROM catalog_product_videos p WHERE p.video_id=a.id)
+       AND NOT EXISTS(SELECT 1 FROM catalog_promotion_videos p WHERE p.video_id=a.id)`,
+       [previous.rows[0].video_id,tenantId])
+     }
      await client.query(`INSERT INTO admin_audit(tenant_id,actor_user_id,action,target_id)
       VALUES($1,$2,$3,$4)`,[tenantId,user.id,'CATALOG_VIDEO_UPLOADED',videoId])
      await client.query('COMMIT')
@@ -95,12 +102,24 @@ export function createCatalogVideoRoutes({pool,tenantOf,json,actor=()=>null}){
     return true
    }
    if(req.method==='DELETE'){
-    // Detach only: retain immutable blobs referenced by a previously published revision.
-    const result=await pool.query(`DELETE FROM ${spec.binding} WHERE tenant_id=$1 AND ${spec.key}=$2 RETURNING video_id`,[tenantId,id])
-    if(result.rowCount!==1)throw bad(404,'Video no encontrado')
-    await pool.query('INSERT INTO admin_audit(tenant_id,actor_user_id,action,target_id) VALUES($1,$2,$3,$4)',
-     [tenantId,user.id,'CATALOG_VIDEO_REMOVED',result.rows[0].video_id])
-    json(res,200,{removed:true});return true
+    const client=await pool.connect()
+    try{
+     await client.query('BEGIN')
+     const result=await client.query(`DELETE FROM ${spec.binding}
+      WHERE tenant_id=$1 AND ${spec.key}=$2 RETURNING video_id`,[tenantId,id])
+     if(result.rowCount!==1)throw bad(404,'Video no encontrado')
+     // Never delete a shared or already published immutable URL.
+     await client.query(`DELETE FROM catalog_video_assets a WHERE a.id=$1 AND a.tenant_id=$2
+      AND a.published_at IS NULL
+      AND NOT EXISTS(SELECT 1 FROM catalog_product_videos p WHERE p.video_id=a.id)
+      AND NOT EXISTS(SELECT 1 FROM catalog_promotion_videos p WHERE p.video_id=a.id)`,
+      [result.rows[0].video_id,tenantId])
+     await client.query('INSERT INTO admin_audit(tenant_id,actor_user_id,action,target_id) VALUES($1,$2,$3,$4)',
+      [tenantId,user.id,'CATALOG_VIDEO_REMOVED',result.rows[0].video_id])
+     await client.query('COMMIT')
+     json(res,200,{removed:true})
+    }catch(error){await client.query('ROLLBACK');throw error}finally{client.release()}
+    return true
    }
    throw bad(405,'Método no permitido')
   }
