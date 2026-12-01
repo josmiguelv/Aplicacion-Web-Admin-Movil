@@ -152,7 +152,7 @@ async function publish(tx,tenantId,appId){const [stores,products,promos,payments
   return {...p,...(media?{media}:{}),productId:product?.id??p.productId??null,
    product:product?{id:product.id,name:product.name,description:product.description,category:product.category,
     pricePen:Number(product.price_pen),imageUrl:product.image_url,
-    ...(productMedia.get(product.id)?{media:productMedia.get(product.id)}:{})}:null}
+    ...(!ownPromoVideo&&productMedia.get(product.id)?{media:productMedia.get(product.id)}:{})}:null}
  }).filter(p=>p.productId===null||p.product!==null),vacancies:vacancies.rows,complaintsBookUrl:appSettings.rows[0]?.complaints_book_url||null};
  if(publishedVideos.size){
   await tx.query('UPDATE catalog_video_assets SET published_at=COALESCE(published_at,now()) WHERE tenant_id=$1 AND id=ANY($2::uuid[])',
