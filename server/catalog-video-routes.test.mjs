@@ -26,8 +26,14 @@ function harness(){
     duration_seconds:args[4],size_bytes:args[5],published_at:null})
    return {rowCount:1,rows:[{id}]}
   }
-  if(sql.startsWith('SELECT enabled FROM catalog_')){
+  if(sql.startsWith('SELECT video_id,enabled FROM catalog_')){
    const row=bindings.get(args.join('|'));return {rowCount:row?1:0,rows:row?[row]:[]}
+  }
+  if(sql.startsWith('DELETE FROM catalog_video_assets a')){
+   const row=assets.get(args[0])
+   if(row&&!row.published_at&&![...bindings.values()].some(v=>v.video_id===args[0]))
+    assets.delete(args[0])
+   return {rowCount:1,rows:[]}
   }
   if(sql.startsWith('INSERT INTO catalog_product_videos')||sql.startsWith('INSERT INTO catalog_promotion_videos')){
    bindings.set([args[0],args[1]].join('|'),{video_id:args[2],enabled:args[3]})
@@ -92,7 +98,7 @@ test('admin video: upload, metadata, replacement, toggle and removal preserve pr
  const removed=await h.call('DELETE',url)
  assert.equal(removed.reply.body.removed,true)
  assert.equal(h.queries.some(q=>q.sql.includes('UPDATE products SET image_url')),false)
- assert.equal(h.assets.size,2) // immutable bytes retained for historical URLs; no shared deletions
+ assert.equal(h.assets.size,0) // only unpublished and unreferenced bytes may be reclaimed
 })
 test('admin video: promotion has independent scoped attachment and wrong tenant is denied',async()=>{
  const h=harness()
