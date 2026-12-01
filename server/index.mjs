@@ -252,7 +252,7 @@ async function loadOrderContext(appId,b){
  if(!q.rowCount)throw bad(409,'Catálogo no publicado');
  const {tenant_id:tenantId,payload,revision}=q.rows[0];
  const candidates=await deliveryQuotes(payload,b,revision);
- return {tenantId,revision,currency:payload.currency||'PEN',products:payload.products||[],candidates};
+ return {tenantId,revision,currency:payload.currency||'PEN',products:videoPublicCatalog(payload).products||[],candidates};
 }
 const orderRequestLimit=new Map();
 function limitMobileOrderRequests(req){
