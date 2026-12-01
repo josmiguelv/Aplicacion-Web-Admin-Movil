@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft, ArrowRight, Bike, Building2, CalendarDays, Check, Clock3, Copy, CreditCard, MapPin, Package, Send, ShoppingBag, Store, Smartphone, Tag, Settings2, Bell, Star } from 'lucide-react'
 import {SurveyModule,type SurveySummaryEntry} from './SurveyModule'
+import {CatalogVideoEditor} from './CatalogVideoEditor'
 import {useLocation,useNavigate} from 'react-router-dom'
 import {readAdminModuleRoute,writeAdminModuleRoute,parentAdminModuleRoute,type AdminArea,type AdminModuleRoute} from './admin-module-route.mjs'
 
@@ -624,7 +625,7 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
   {activeArea==='products'&&(<section className="ops-panel ops-products-panel">
    <p className="ops-global-note" role="status">Catálogo compartido de la empresa. Los cambios afectan a todas las sedes; los precios y la disponibilidad por sede requieren configuración adicional.</p>
    <div className="ops-products-heading">
-    <div><h2><Package size={19}/> Catálogo de productos y fotografías</h2>
+    <div><h2><Package size={19}/> Catálogo de productos, imágenes y videos</h2>
      <p className="ops-hint">Consulta primero los productos registrados. Abre uno para editarlo o crea uno nuevo cuando lo necesites.</p></div>
     <button type="button" className="button button-primary" disabled={loading}
      onClick={()=>{setProduct(blankProduct());setProductEditorOpen(true);setSavedArea('')}}>
@@ -690,6 +691,10 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
      <button type="button" className="button button-secondary" disabled={loading}
       onClick={()=>setProduct({...product,imageUrl:''})}>Quitar imagen</button>
     </div>}
+    {product.id&&product.imageUrl?
+     <CatalogVideoEditor key={product.id} tenantId={tenantId} targetId={product.id} kind="products"
+      onChanged={()=>requestPublication('video de producto o combo')}/>:
+     <p className="ops-hint">Para agregar un video, guarda primero el producto con su fotografía principal. No modifica Android.</p>}
     <label className="ops-check"><input type="checkbox" checked={product.active}
      onChange={e=>setProduct({...product,active:e.target.checked})}/>Producto disponible</label>
     <div className="ops-inline">
@@ -798,6 +803,11 @@ export default function MobileOperations({ embeddedSession, scopedTenantId }: { 
        <strong>{p.name}</strong> · S/ {Number(p.price_pen).toFixed(2)}{p.description?' · '+p.description:''}
       </div>
     })()}
+    {promotionEditingId?
+     <CatalogVideoEditor key={promotionEditingId} tenantId={tenantId}
+      targetId={promotionEditingId} kind="promotions"
+      onChanged={()=>requestPublication('video de promoción')}/>:
+     <p className="ops-hint">Puedes asociar un video exclusivo después de guardar la promoción. La fotografía sigue vinculada a su producto o combo.</p>}
     <div className="ops-promo-fields">
      <label>Nombre de la promoción<input placeholder="Ej. Promoción del fin de semana"
       value={promotionTitle} onChange={e=>setPromotionTitle(e.target.value)}/></label>
