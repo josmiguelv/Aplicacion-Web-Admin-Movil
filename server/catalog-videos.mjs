@@ -33,7 +33,11 @@ function track(b,box){
  const stsd=pick(b,children(b,stbl),'stsd')
  if(!stsd||stsd.end-stsd.start<16)throw fail(415,'Códec de video no identificado')
  const entries=boxes(b,stsd.start+8,stsd.end)
- if(entries.length!==1||entries[0].type!=='avc1')throw fail(415,'Se requiere H.264 (avc1)')
+ if(entries.length!==1||entries[0].type!=='avc1'||entries[0].end-entries[0].start<86)
+  throw fail(415,'Se requiere H.264 (avc1)')
+ const decoder=pick(b,boxes(b,entries[0].start+78,entries[0].end),'avcC')
+ if(!decoder||decoder.end-decoder.start<7||b[decoder.start]!==1)
+  throw fail(415,'Parámetros H.264 (avcC) inválidos')
  const offset=tkhd.start
  const v=b[offset]
  const width=b.readUInt32BE(tkhd.end-8)/65536
@@ -88,7 +92,8 @@ export function videoPublicCatalog(payload,{includeVideo=false}={}){
  return {...payload,
   products:(payload.products||[]).map(({media,...product})=>product),
   promotions:(payload.promotions||[]).map(({media,product,...promotion})=>({
-   ...promotion,...(product?{product:(({media,...rest})=>rest)(product)}:{})
+   ...promotion,...(product===undefined?{}:{product:product===null?null:
+    (({media,...rest})=>rest)(product)})
   }))}
 }
 export function videoRange(total,header){
