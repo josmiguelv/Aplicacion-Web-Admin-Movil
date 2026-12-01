@@ -35,3 +35,7 @@ Los comandos y prerequisitos están en el documento de [API de disponibilidad](d
 ## Regla de mantenimiento
 
 Al modificar una capacidad, actualiza en el mismo cambio su contrato y mapa: consumidor, tenant owner, permisos, variables, migración, pruebas focalizadas, límites y estado (implementado, migrado, desplegado o certificado). No documentes una integración o despliegue como operativo sin evidencia observada.
+
+## Videos del catálogo Pollos B3
+
+[Videos de catálogo Web con Android sin cambios](docs/CATALOG_VIDEO_WEB_ANDROID_COMPAT_20261201.md) — carga MP4 sin audio en productos, combos y promociones; consulta opcional `includeVideo=true`, HTTP Range y contrato Android intacto.
