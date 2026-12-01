@@ -20,6 +20,8 @@ import {validateRequiredProductFields} from './product-required-fields.mjs'
 import {changeOwnPassword,validatePasswordChange} from './admin-change-password.mjs'
 import {verifyReceiptCapability} from './receipt-access.mjs'
 import {verifyChatImageCapability} from './mobile-chat-image.mjs'
+import {createCatalogVideoRoutes} from './catalog-video-routes.mjs'
+import {mediaForVideo,videoPublicCatalog} from './catalog-videos.mjs'
 import {serveStatic} from './safe-static.mjs'
 import {applySecurityHeaders} from './web-security-headers.mjs'
 import {join} from 'node:path'
@@ -29,6 +31,7 @@ import pg from 'pg'
 const pool=new pg.Pool({connectionString:process.env.DATABASE_URL, max:10})
 const adminLoginLimiter=createAdminLoginLimiter()
 const passwordChangeLimiter=createAdminLoginLimiter({accountLimit:8,networkLimit:250})
+const catalogVideoRoutes=createCatalogVideoRoutes({pool,tenantOf,json})
 const port=Number(process.env.PORT||4000)
 const prod=process.env.NODE_ENV==='production'
 if(prod){
@@ -114,21 +117,50 @@ async function publish(tx,tenantId,appId){const [stores,products,promos,payments
  tx.query('SELECT complaints_book_url FROM mobile_apps WHERE tenant_id=$1 AND app_id=$2',[tenantId,appId]),
  tx.query('SELECT method,image_url FROM company_payment_images WHERE tenant_id=$1',[tenantId]),
  tx.query('SELECT payment_wait_minutes,payment_time_enabled,reminder_count FROM mobile_checkout_policies WHERE tenant_id=$1',[tenantId])
- ]);const sharedPaymentImageMap=Object.fromEntries(sharedPaymentImages.rows.filter(p=>p.image_url).map(p=>[p.method,p.image_url]));
+ ]);
+ const [productVideos,promotionVideos]=await Promise.all([
+  tx.query(`SELECT v.id AS video_id,b.product_id,b.enabled AS video_enabled,
+    v.width,v.height,v.duration_seconds,v.size_bytes
+    FROM catalog_product_videos b JOIN catalog_video_assets v
+    ON v.id=b.video_id AND v.tenant_id=b.tenant_id WHERE b.tenant_id=$1`,[tenantId]),
+  tx.query(`SELECT v.id AS video_id,b.promotion_id,b.enabled AS video_enabled,
+    v.width,v.height,v.duration_seconds,v.size_bytes
+    FROM catalog_promotion_videos b JOIN catalog_video_assets v
+    ON v.id=b.video_id AND v.tenant_id=b.tenant_id WHERE b.tenant_id=$1`,[tenantId])
+ ]);
+ const productVideoMap=new Map(productVideos.rows.map(v=>[v.product_id,v]))
+ const promoVideoMap=new Map(promotionVideos.rows.map(v=>[v.promotion_id,v]))
+ const poster=url=>typeof url==='string'&&url.startsWith('/')?'https://integrador.integra-b2g.com'+url:url
+ const productMedia=new Map(products.rows.map(p=>[p.id,
+  mediaForVideo(productVideoMap.get(p.id),poster(p.image_url))]))
+ const publishedVideos=new Set([...productMedia.values()].filter(Boolean).map(m=>m.videoUrl.split('/').pop().split('?')[0]))
+ const sharedPaymentImageMap=Object.fromEntries(sharedPaymentImages.rows.filter(p=>p.image_url).map(p=>[p.method,p.image_url]));
  const payload={schemaVersion:1,appId,currency:'PEN',timeZone:DEFAULT_TENANT_TZ,paymentImages:sharedPaymentImageMap,paymentWaitMinutes:checkoutSettings.rows[0]?.payment_wait_minutes??10,paymentTimeEnabled:checkoutSettings.rows[0]?.payment_time_enabled!==false,reminderCount:checkoutSettings.rows[0]?.reminder_count??2,stores:stores.rows.map(s=>({...s,latitude:s.latitude===null?null:Number(s.latitude),longitude:s.longitude===null?null:Number(s.longitude),radiusKm:s.radius_km===null?null:Number(s.radius_km),deliveryRatePerKmPen:s.delivery_rate_per_km_pen===null?null:Number(s.delivery_rate_per_km_pen),deliveryPricingMode:s.delivery_pricing_mode,deliveryFeePen:s.delivery_fee_pen===null?null:Number(s.delivery_fee_pen),openingHours:s.opening_hours??null,deliveryPreparationMinutes:s.delivery_preparation_minutes??null,pickupPreparationMinutes:s.pickup_preparation_minutes??null,consultOrderAvailability:s.delivery_enabled===true||s.pickup_enabled===true,preparationMinutes:s.reservation_preparation_minutes??null,reservationSettings:publishedReservationSettings({enabled:s.reservation_enabled,preparation_minutes:s.reservation_preparation_minutes}),paymentMethods:payments.rows.filter(p=>p.store_id===s.id).reduce((a,p)=>(a[p.mode].push(p.method),a),{delivery:[],pickup:[],dine_in:[],reservation:[]}),
  paymentMethodImages:{
   delivery:Object.fromEntries(payments.rows.filter(p=>p.store_id===s.id&&p.mode==='delivery'&&p.method!=='cash'&&sharedPaymentImageMap[p.method]).map(p=>[p.method,sharedPaymentImageMap[p.method]])),
   pickup:Object.fromEntries(payments.rows.filter(p=>p.store_id===s.id&&p.mode==='pickup'&&p.method!=='cash'&&sharedPaymentImageMap[p.method]).map(p=>[p.method,sharedPaymentImageMap[p.method]])),
   reservation:Object.fromEntries(payments.rows.filter(p=>p.store_id===s.id&&p.mode==='reservation'&&p.method!=='cash'&&sharedPaymentImageMap[p.method]).map(p=>[p.method,sharedPaymentImageMap[p.method]]))
  },
- paymentOptions:publicPaymentOptions(payments.rows.filter(p=>p.store_id===s.id).reduce((a,p)=>(a[p.mode]?.push(p.method),a),{delivery:[],pickup:[],dine_in:[],reservation:[]}),sharedPaymentImageMap)})),products:products.rows.map(p=>({...p,pricePen:Number(p.price_pen)})),promotions:promos.rows.map(p=>{
+ paymentOptions:publicPaymentOptions(payments.rows.filter(p=>p.store_id===s.id).reduce((a,p)=>(a[p.mode]?.push(p.method),a),{delivery:[],pickup:[],dine_in:[],reservation:[]}),sharedPaymentImageMap)})),products:products.rows.map(p=>({...p,pricePen:Number(p.price_pen),
+  ...(productMedia.get(p.id)?{media:productMedia.get(p.id)}:{})})),promotions:promos.rows.map(p=>{
   const product=products.rows.find(item=>item.id===p.productId)
-  return {...p,productId:product?.id??p.productId??null,
+  const ownPromoVideo=promoVideoMap.get(p.id)
+  const media=ownPromoVideo?
+   mediaForVideo(ownPromoVideo,poster(product?.image_url)):
+   productMedia.get(product?.id)
+  if(media)publishedVideos.add(media.videoUrl.split('/').pop().split('?')[0])
+  return {...p,...(media?{media}:{}),productId:product?.id??p.productId??null,
    product:product?{id:product.id,name:product.name,description:product.description,category:product.category,
-    pricePen:Number(product.price_pen),imageUrl:product.image_url}:null}
+    pricePen:Number(product.price_pen),imageUrl:product.image_url,
+    ...(productMedia.get(product.id)?{media:productMedia.get(product.id)}:{})}:null}
  }).filter(p=>p.productId===null||p.product!==null),vacancies:vacancies.rows,complaintsBookUrl:appSettings.rows[0]?.complaints_book_url||null};
+ if(publishedVideos.size){
+  await tx.query('UPDATE catalog_video_assets SET published_at=COALESCE(published_at,now()) WHERE tenant_id=$1 AND id=ANY($2::uuid[])',
+   [tenantId,[...publishedVideos]])
+ }
  const v=await tx.query('UPDATE mobile_apps SET published_revision=published_revision+1,enabled=true WHERE tenant_id=$1 AND app_id=$2 RETURNING published_revision',[tenantId,appId]);if(!v.rowCount)throw bad(404,'Aplicación no registrada');const revision=v.rows[0].published_revision;await tx.query(`INSERT INTO published_catalogs(app_id,tenant_id,revision,payload) VALUES($1,$2,$3,$4) ON CONFLICT(app_id) DO UPDATE SET revision=EXCLUDED.revision,payload=EXCLUDED.payload,published_at=now()`,[appId,tenantId,revision,JSON.stringify(payload)]);return{revision,payload}}
-async function publicConfig(req,res,url){if(req.method!=='GET')throw bad(405,'Método no permitido');const appId=url.searchParams.get('appId');if(!word(appId,150))throw bad(400,'appId obligatorio');const q=await sql(`SELECT p.tenant_id,p.payload,p.revision FROM published_catalogs p JOIN mobile_apps a ON a.app_id=p.app_id AND a.tenant_id=p.tenant_id JOIN tenants t ON t.id=p.tenant_id WHERE p.app_id=$1 AND a.enabled=true AND t.active=true`,[appId]);if(!q.rowCount)return json(res,200,{ready:false,revision:0,orderAcceptance:{enabled:false,minutes:5},paymentTimeEnabled:true,paymentWaitMinutes:10,stores:[],products:[],promotions:[],vacancies:[],notifications:[]},true);const orderAcceptance=await readAcceptanceSettings(pool,q.rows[0].tenant_id);const paymentPolicy=await checkoutPolicy(pool,q.rows[0].tenant_id);const commercial=await publicCommercialNotifications(pool,appId).catch(error=>{if(error.code==='42P01')return {items:[]};throw error});return json(res,200,{ready:true,revision:q.rows[0].revision,notifications:commercial.items,...q.rows[0].payload,orderAcceptance,paymentTimeEnabled:paymentPolicy.paymentTimeEnabled,paymentWaitMinutes:paymentPolicy.paymentWaitMinutes,timeZone:DEFAULT_TENANT_TZ,promotions:(q.rows[0].payload.promotions||[]).filter(p=>promotionVisible(p,DEFAULT_TENANT_TZ)),stores:(q.rows[0].payload.stores||[]).map(s=>({
+async function publicConfig(req,res,url){if(req.method!=='GET')throw bad(405,'Método no permitido');const appId=url.searchParams.get('appId');if(!word(appId,150))throw bad(400,'appId obligatorio');const q=await sql(`SELECT p.tenant_id,p.payload,p.revision FROM published_catalogs p JOIN mobile_apps a ON a.app_id=p.app_id AND a.tenant_id=p.tenant_id JOIN tenants t ON t.id=p.tenant_id WHERE p.app_id=$1 AND a.enabled=true AND t.active=true`,[appId]);if(!q.rowCount)return json(res,200,{ready:false,revision:0,orderAcceptance:{enabled:false,minutes:5},paymentTimeEnabled:true,paymentWaitMinutes:10,stores:[],products:[],promotions:[],vacancies:[],notifications:[]},true);const orderAcceptance=await readAcceptanceSettings(pool,q.rows[0].tenant_id);const paymentPolicy=await checkoutPolicy(pool,q.rows[0].tenant_id);const commercial=await publicCommercialNotifications(pool,appId).catch(error=>{if(error.code==='42P01')return {items:[]};throw error});return json(res,200,{ready:true,revision:q.rows[0].revision,notifications:commercial.items,...videoPublicCatalog(q.rows[0].payload,
+  {includeVideo:url.searchParams.get('includeVideo')==='true'}),orderAcceptance,paymentTimeEnabled:paymentPolicy.paymentTimeEnabled,paymentWaitMinutes:paymentPolicy.paymentWaitMinutes,timeZone:DEFAULT_TENANT_TZ,promotions:(q.rows[0].payload.promotions||[]).filter(p=>promotionVisible(p,DEFAULT_TENANT_TZ)),stores:(q.rows[0].payload.stores||[]).map(s=>({
  ...withLiveHours(s,DEFAULT_TENANT_TZ),
  reservationSettings:{...(s.reservationSettings||{})}
 }))},true)}
@@ -320,6 +352,7 @@ async function admin(req,res,url){if(req.method==='POST'&&url.pathname==='/api/a
    return await adminReservationsRoutes({req,res,url,user})
   if(await adminApiKeyRoutes({req,res,url,user,pool,body,json,tenantOf}))return
  if(await integrationRoutes({req,res,url,user,pool,body,json,tenantOf}))return
+ if(await catalogVideoRoutes({req,res,url,user}))return
  if(url.pathname==='/api/admin/change-password'){
   if(req.method!=='POST')throw bad(405,'Método no permitido')
   const network=req.socket?.remoteAddress||'unknown'
@@ -617,6 +650,7 @@ const apiServer=createServer(async(req,res)=>{applySecurityHeaders(res,{producti
  }
 
  if(await serviceCatalogRoute({req,res,url,pool,json}))return
+ if(await catalogVideoRoutes({req,res,url}))return
  if(url.pathname.startsWith('/api/v1/mobile/')){
  if(req.method==='OPTIONS'){res.writeHead(204,corsHeaders);res.end();return}
  if(await mobileSurveyRoute({req,res,url}))return
