@@ -5,17 +5,14 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
-# Focused checks for catalog video metadata, admin attachment, HTTP range and default Android JSON.
-# No GitHub Actions and no unrelated checkout/WhatsApp test suite.
-RUN node --check server/catalog-videos.mjs \
- && node --check server/catalog-video-routes.mjs \
- && node --check server/index.mjs \
- && node --check scripts/apply-acceptance-settings-migration.mjs \
- && node scripts/bootstrap-empty-admin-db.mjs \
- && node --test server/catalog-videos.test.mjs \
- && node --test server/catalog-video-routes.test.mjs \
+# QA PRINT: only affected generator, public route, S2S validator and DB bootstrap.
+RUN node --check server/mobile-print-api.mjs \
  && node --check server/kitchen-print-form.mjs \
+ && node --check server/mobile-tuverso-routes.mjs \
+ && node --check server/mobile-reservations.mjs \
+ && node scripts/bootstrap-empty-admin-db.mjs \
  && node --test server/kitchen-print-form.test.mjs \
+ && node --test server/mobile-print-api.test.mjs \
  && node --test --test-name-pattern='PRINT FORM S2S|MOBILE_APP FORM posts exact' server/tuverso-mobile-connector.test.mjs
 RUN pnpm build
 
