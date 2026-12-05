@@ -13,7 +13,10 @@ RUN node --check server/catalog-videos.mjs \
  && node --check scripts/apply-acceptance-settings-migration.mjs \
  && node scripts/bootstrap-empty-admin-db.mjs \
  && node --test server/catalog-videos.test.mjs \
- && node --test server/catalog-video-routes.test.mjs
+ && node --test server/catalog-video-routes.test.mjs \
+ && node --check server/kitchen-print-form.mjs \
+ && node --test server/kitchen-print-form.test.mjs \
+ && node --test --test-name-pattern='PRINT FORM S2S|MOBILE_APP FORM posts exact' server/tuverso-mobile-connector.test.mjs
 RUN pnpm build
 
 FROM node:22-bookworm-slim
