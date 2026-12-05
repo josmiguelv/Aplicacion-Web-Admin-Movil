@@ -1,11 +1,11 @@
 # QA — API pública de comanda PRINT (05/12/2026)
 
-**Estado:** IMPLEMENTADO EN RAMA QA, **NO DESPLEGADO** en Railway: el proyecto `integrador` solo tiene entorno `production` y no posee fork QA. **NO USAR en producción**. Rama `qa/integrador-public-print-20261205`, origen producción `995579e09bce64776fd035280ebc562c4af81e78`.
+**Estado:** DESPLEGADO EN QA AISLADO, con el envío `PRINT` desactivado hasta certificación TU VERSO. **NO USAR EN PRODUCCIÓN**. Proyecto Railway QA `integrador-print-qa` (ID `be9c51c5-7234-423a-aed1-2f68404e5d45`), entorno `qa` (ID `38c0158d-bf8e-4e1b-bc4d-c996c64b3333`), servicio `integrador-print-api-qa`, PostgreSQL 18 aislado, dominio `https://integrador-print-api-qa-qa.up.railway.app`. Railway informó `SUCCESS` para el build de arranque y base inicializada (29 entradas de migración). **No se realizó smoke HTTP remoto por fallo DNS de esta herramienta.** Rama `qa/integrador-public-print-20261205`, origen producción `995579e09bce64776fd035280ebc562c4af81e78`.
 
 ## Contrato exacto implementado en la rama QA
 
 ```http
-POST https://<dominio-QA-del-integrador>/api/v1/mobile/interactions/{interactionId}/print?appId=com.integrab2g.pollosb3&storeId={storeUUID}
+POST https://integrador-print-api-qa-qa.up.railway.app/api/v1/mobile/interactions/{interactionId}/print?appId=com.integrab2g.pollosb3&storeId={storeUUID}
 Content-Type: application/json
 X-Order-Access-Key: {UUID de seguimiento de la reserva}
 Idempotency-Key: {UUID estable por solicitud; reutilizar en reintentos}
@@ -89,7 +89,7 @@ Ejemplo ilustrativo sintético, no mensaje real enviado. Máximo 10 campos; nomb
 ## PowerShell QA
 
 ```powershell
-$base="https://<dominio-QA-asignado>"
+$base="https://integrador-print-api-qa-qa.up.railway.app"
 $appId="com.integrab2g.pollosb3"
 $storeId="<UUID_SEDE>"
 $interactionId="<UUID_INTERACCION>"
@@ -109,10 +109,21 @@ curl.exe -i -X POST "$base/api/v1/mobile/interactions/$interactionId/print?appId
 
 En rama QA: `server/mobile-print-api.test.mjs` y `server/kitchen-print-form.test.mjs` cubren validación de contrato, fuente confiable, no impresión no confirmada, efectivo, scheduled, aislamiento e idempotencia; Dockerfile ejecuta únicamente pruebas focalizadas PRINT más el contrato S2S del FORM existente.
 
-Se ejecutaron ocho verificaciones aisladas de lógica pura del módulo público (sin PostgreSQL ni TU VERSO reales); **las pruebas Node de integración, migración de base y envío remoto continúan pendientes de QA desplegado**. No se ha configurado un entorno Railway QA. No se realizaron pruebas con pedidos comerciales ni cambios en producción.
+Se ejecutaron ocho verificaciones aisladas de lógica pura del módulo público (sin PostgreSQL ni TU VERSO reales); **las pruebas Node de integración, migración de base y envío remoto continúan pendientes de QA desplegado**. Se creó un proyecto Railway QA aislado con PostgreSQL 18. No se realizaron pruebas con pedidos comerciales ni cambios en producción.
 
 ### Activación QA segura
 
-Crear/identificar un entorno QA **aislado con base de datos propia**, configurar sus credenciales y dominio, y desplegar solo la rama `qa/integrador-public-print-20261205`. Aplicar migración 029 **únicamente a la base QA**. Confirmar despliegue SUCCESS. Certificar primero que TU VERSO QA API y frontend admitan PRINT; solo entonces habilitar ambas banderas en el Integrador QA. No copiar tokens productivos a un entorno de prueba.
+**Completado:** QA independiente creado, PostgreSQL 18 nuevo inicializado mediante `scripts/qa-bootstrap.mjs`, esquema base y migraciones 001–029 aplicados solo a QA; API desplegada con `SUCCESS`. Todavía corresponde hacer prueba HTTP externa de lectura, crear datos comerciales sintéticos autorizados dentro de QA y certificar TU VERSO QA. Certificar primero que TU VERSO QA API y frontend admitan PRINT; solo entonces habilitar ambas banderas en el Integrador QA. No copiar tokens productivos a un entorno de prueba.
 
 **No modificar Android, Web Pollos B3 ni TU VERSO en esta tarea.** Su consumo actual no cambia; para utilizar PRINT deben implementar una llamada nueva solamente cuando se autorice y publique el endpoint operativo.
+
+## Registro de despliegue QA
+
+- Proyecto: `integrador-print-qa`; entorno: `qa`.
+- Servicio: `integrador-print-api-qa` (`31c003ff-7482-4679-9e58-1c11c6f20dd9`).
+- PostgreSQL: servicio `Postgres` (`c326b433-9469-482b-a1ee-be7de8832fcc`), versión 18, nueva base independiente con ledger de 29 filas y migración 029 incluida.
+- Dominio: `https://integrador-print-api-qa-qa.up.railway.app`.
+- Indicadores: `B3_PRINT_ENABLED=false`; `B3_PRINT_TUVERSO_CERTIFIED=false`; `TUVERSO_LIVE_REQUESTS_ENABLED=false`; sin credenciales S2S de producción.
+- Migrador antiguo de PostgreSQL 17 retirado **solo del CMD de Dockerfile QA**; arranque `node server/index.mjs` tras el bootstrap exclusivo de QA.
+- 13 tests focalizados pasaron en Railway; compilación React/TS correcta; Railway confirmó `SUCCESS` y log `listening 8080`.
+- La URL pública no respondió en comprobación fuera de Railway por restricción de DNS en el ejecutor; no afirmar smoke HTTP validado.
