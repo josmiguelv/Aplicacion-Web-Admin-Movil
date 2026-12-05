@@ -394,3 +394,49 @@ test('outbound IMAGE S2S conversation preserves original metadata while TEXT rem
   }
  }
 })
+
+test('PRINT FORM S2S uses the same endpoint, scoped bearer, deterministic idempotency; legacy FORM unchanged',async()=>{
+ const oldFlag=process.env.TUVERSO_LIVE_REQUESTS_ENABLED,oldMode=process.env.NODE_ENV,oldTarget=process.env.TUVERSO_INTERACTIONS_TEST_URL
+ process.env.TUVERSO_LIVE_REQUESTS_ENABLED='true'
+ process.env.NODE_ENV='test'
+ process.env.TUVERSO_INTERACTIONS_TEST_URL='http://127.0.0.1/tuverso'
+ const form={action:'PRINT',title:'COMANDA',subtitle:'Pollos B3',
+  fields:Array.from({length:10},(_,i)=>({variable:'Dato '+i,value:String(i)}))}
+ const key=randomUUID()
+ try{
+  await withFetch(async(url,opts)=>{
+   assert.equal(String(url),'http://127.0.0.1/tuverso/api/v1/conversations/'+xid+'/messages')
+   assert.equal(opts.headers.Authorization,'Bearer '+token)
+   assert.equal(opts.headers['Idempotency-Key'],key)
+   assert.deepEqual(JSON.parse(opts.body),{type:'FORM',form})
+   return ok({messageId:randomUUID(),created:true})
+  },async()=>{
+   const sent=await sendMobileInteractionMessage(token,xid,{type:'FORM',form,idempotencyKey:key})
+   assert.equal(sent.ok,true)
+  })
+  const conventional={title:'Primer formulario',fields:[{variable:'Pedido',value:'1 pollo'}]}
+  await withFetch(async(_url,opts)=>{
+   assert.deepEqual(JSON.parse(opts.body),{type:'FORM',form:conventional})
+   return ok({messageId:randomUUID(),created:true})
+  },async()=>{
+   assert.equal((await sendMobileInteractionMessage(token,xid,{
+    type:'FORM',form:conventional,idempotencyKey:randomUUID()})).ok,true)
+  })
+  await withFetch(()=>{throw Error('Invalid PRINT must never send')},async()=>{
+   for(const invalid of [
+    {...form,action:'DELETE'},{...form,action:null},
+    {...form,fields:[...form.fields,{variable:'Extra',value:'x'}]},
+    {...form,fields:[{variable:'Sede',value:'Nogales'},{variable:'sede',value:'Otra'}]},
+    {...form,imageUrl:'https://example.com/receipt'}
+   ])await assert.rejects(()=>sendMobileInteractionMessage(token,xid,{
+    type:'FORM',form:invalid,idempotencyKey:randomUUID()}),/TUVERSO_FORM_INVALID/)
+  })
+ }finally{
+  if(oldFlag===undefined)delete process.env.TUVERSO_LIVE_REQUESTS_ENABLED
+  else process.env.TUVERSO_LIVE_REQUESTS_ENABLED=oldFlag
+  if(oldMode===undefined)delete process.env.NODE_ENV
+  else process.env.NODE_ENV=oldMode
+  if(oldTarget===undefined)delete process.env.TUVERSO_INTERACTIONS_TEST_URL
+  else process.env.TUVERSO_INTERACTIONS_TEST_URL=oldTarget
+ }
+})
