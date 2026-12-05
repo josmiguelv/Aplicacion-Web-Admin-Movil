@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {randomUUID} from 'node:crypto'
+import {randomUUID,createHash} from 'node:crypto'
 import {printFeatureEnabled,validatePrintRequest,printOrderFromPersisted,
  capturePrintSnapshot,createPublicPrintHandler} from './mobile-print-api.mjs'
 import {ownerHash} from './mobile-reservation-domain.mjs'
@@ -87,7 +87,6 @@ function simulate({blocked=false,upstreamFailure=false}={}){
   featureEnabled:()=>true
  })
  function awaitableReference(){
-  const {createHash}=require('node:crypto')
   return createHash('sha256').update([tenant,order.app_id,store,order.idempotency_key].join(':')).digest('hex').slice(0,48)
  }
  async function invoke({overrideAccess=access,overrideUrl=url}={}){
