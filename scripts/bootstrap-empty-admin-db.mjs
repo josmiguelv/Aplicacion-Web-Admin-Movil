@@ -18,8 +18,8 @@ const migrations=await Promise.all(files.map(async name=>{
  return {name,sha:sha256(raw),sql}
 }))
 function guard(ok,message){if(!ok)throw Error('NO-GO: '+message)}
-guard(files.length===27,'expected exactly 27 migration files (001,003..028)')
-guard(files[0].startsWith('001-')&&files.at(-1).startsWith('028-'),'unexpected migration range')
+guard(files.length===28,'expected exactly 28 migration files (001,003..029)')
+guard(files[0].startsWith('001-')&&files.at(-1).startsWith('029-'),'unexpected migration range')
 guard(!/^\\s*(?:BEGIN|COMMIT)\\s*;\\s*$/gmi.test(schema),
  'baseline must not contain transaction commands: outer rollback must be atomic')
 guard(migrations.every(m=>!/^\\s*(?:BEGIN|COMMIT)\\s*;\\s*$/gmi.test(m.sql)),
@@ -37,6 +37,7 @@ guard(migrations.some(m=>m.name.startsWith('024-')),'promotion-product migration
 guard(migrations.some(m=>m.name.startsWith('025-')),'acceptance-settings migration missing')
 guard(migrations.some(m=>m.name.startsWith('026-')),'payment-policy migration missing')
 guard(migrations.some(m=>m.name.startsWith('028-')),'catalog-video migration missing')
+guard(migrations.some(m=>m.name.startsWith('029-')),'QA print migration missing')
 console.log('PASS static baseline and '+migrations.length+' migration file(s) found')
 if(!process.argv.includes('--apply-empty')){
  console.log('READ-ONLY: no database connection or SQL execution. To initialize a fresh Admin DB use --apply-empty with explicit confirmation.')
