@@ -34,3 +34,5 @@ Este conjunto documenta el repositorio `josmiguelv/Aplicacion-Web-Admin-Movil`. 
 Al cambiar código, actualizar el documento del contrato o módulo afectado en el mismo cambio. Dejar explícitos los consumidores, tenant ownership, variables requeridas, migraciones, pruebas focales, limitaciones actuales y si la capacidad está implementada, desplegada o certificada E2E. No describir un despliegue ni una prueba real que no se haya observado.
 
 - [Videos de catálogo (Web opt-in, Android compatible)](CATALOG_VIDEO_WEB_ANDROID_COMPAT_20261201.md): administración, versión, caché, Range y pruebas focalizadas.
+
+- [Comanda imprimible PRINT — preparación segura y condiciones de activación](INTEGRADOR_PRINT_KITCHEN_PREPARATION_20261205.md): contrato S2S, límites, idempotencia y bloqueos de producción confirmados.
