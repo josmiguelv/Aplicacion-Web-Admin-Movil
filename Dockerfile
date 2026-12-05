@@ -27,6 +27,7 @@ COPY --from=build /app/server ./server
 # Include the reviewed one-time PostgreSQL 17 initializer for the first deployment.
 # No migration is invoked automatically by the application process.
 COPY --from=build /app/scripts/bootstrap-empty-admin-db.mjs ./scripts/bootstrap-empty-admin-db.mjs
+COPY --from=build /app/scripts/qa-bootstrap.mjs ./scripts/qa-bootstrap.mjs
 COPY --from=build /app/scripts/apply-acceptance-settings-migration.mjs ./scripts/apply-acceptance-settings-migration.mjs
 USER node
 EXPOSE 4000
