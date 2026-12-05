@@ -6,6 +6,7 @@ import {calculateOrderCart} from './mobile-order-availability.mjs'
 import {recordInteractionAcceptance,interactionAcceptanceStatus} from './tenant-order-acceptance.mjs'
 import {validReceiptImageUrl} from './payment-receipt-validation.mjs'
 import {projectVerifiedAgentChatMessages} from './mobile-agent-image-relay.mjs'
+import {createPublicPrintHandler} from './mobile-print-api.mjs'
 import {chatImageMime,readChatImageBody,chatImageCapabilityPath} from './mobile-chat-image.mjs'
 import {receiptCapabilityPath,receiptIdFromCapabilityUrl,receiptSignature} from './receipt-access.mjs'
 import {bindPersonalDevice,beginCheckoutPayment,readCheckoutPayment,closeCheckoutPayment,checkoutSessionState} from './mobile-checkout-followups.mjs'
@@ -213,17 +214,21 @@ export function createMobileTuVersoRoutes({pool,body,json,storeOpen,
     throw fail(409,'La conexión no está activa o carece de credencial válida')
   return {...row,token:decrypt(row.encrypted_credential,tenantId,row.integration_id)}
  }
+ const printHandler=createPublicPrintHandler({pool,findContext:(appId,storeId)=>context(appId,storeId,false),
+  findBinding:binding,readInteraction,sendMessage,body,json})
  return async function route({req,res,url}){
   const match=url.pathname.match(/^\/api\/v1\/mobile\/stores\/([0-9a-f-]{36})\/agent-availability$/i)
   const creating=url.pathname==='/api/v1/mobile/interactions'
   const statusMatch=url.pathname.match(/^\/api\/v1\/mobile\/interactions\/([0-9a-f-]{36})\/(status|cancel|device|payment|communication-close)$/i)
+  const printMatch=url.pathname.match(/^\/api\/v1\/mobile\/interactions\/([0-9a-f-]{36})\/print$/i)
   const messageMatch=url.pathname.match(/^\/api\/v1\/mobile\/interactions\/([0-9a-f-]{36})\/message$/i)
   const receiptMatch=url.pathname.match(/^\/api\/v1\/mobile\/interactions\/([0-9a-f-]{36})\/payment-receipt$/i)
   const receiptUploadMatch=url.pathname.match(/^\/api\/v1\/mobile\/interactions\/([0-9a-f-]{36})\/payment-receipt\/upload$/i)
   const chatImageMatch=url.pathname.match(/^\/api\/v1\/mobile\/interactions\/([0-9a-f-]{36})\/chat-image$/i)
-  if(!match&&!creating&&!statusMatch&&!messageMatch&&!receiptMatch&&!receiptUploadMatch&&!chatImageMatch)return false
+  if(!match&&!creating&&!statusMatch&&!messageMatch&&!receiptMatch&&!receiptUploadMatch&&!chatImageMatch&&!printMatch)return false
   try{
    rateLimit(req)
+   if(printMatch)return await printHandler({req,res,url,interactionId:printMatch[1]})
    if(match){
     if(req.method!=='GET')throw fail(405,'Método no permitido')
     const storeId=match[1],appId=url.searchParams.get('appId')
