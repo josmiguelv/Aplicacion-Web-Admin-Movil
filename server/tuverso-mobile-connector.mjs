@@ -167,8 +167,10 @@ export async function pollMobileInteractionEvents(token,{after=null,limit=50,wsR
 // Mirrors TU VERSO PRE-F2/07: a FORM has no extra free-text body or buttons.
 function validMobileForm(form){
  if(!form||typeof form!=='object'||Array.isArray(form)||
-    Object.keys(form).some(k=>!['title','subtitle','imageUrl','fields'].includes(k)))return false
+    Object.keys(form).some(k=>!['title','subtitle','imageUrl','fields','action'].includes(k))||
+    (form.action!==undefined&&form.action!=='PRINT'))return false
  if(typeof form.title!=='string'||!form.title.trim()||form.title.trim().length>180||
+    (form.action==='PRINT'&&form.imageUrl!==undefined)||
     (form.imageUrl!==undefined&&!validReceiptImageUrl(form.imageUrl))||
     form.subtitle!==undefined&&(typeof form.subtitle!=='string'||form.subtitle.trim().length>350)||
     !Array.isArray(form.fields)||form.fields.length>10)return false
