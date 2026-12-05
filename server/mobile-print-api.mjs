@@ -61,9 +61,14 @@ export function capturePrintSnapshot(cart,catalog,observations=''){
 }
 export function createPublicPrintHandler({pool,findContext,findBinding,readInteraction,sendMessage,
  body,json,featureEnabled=printFeatureEnabled}){
- return async function handle({req,res,interactionId}){
+ return async function handle({req,res,url,interactionId}){
   if(!featureEnabled())throw fail(503,'PRINT no habilitado en este entorno')
-  const input=await body(req)
+  if(req.method!=='POST')throw fail(405,'Método no permitido')
+  const submitted=await body(req)
+  if(!submitted||typeof submitted!=='object'||Array.isArray(submitted)||
+     Object.keys(submitted).some(k=>!['documentType','orderId'].includes(k)))
+   throw fail(400,'Solo documentType y orderId están permitidos en el cuerpo')
+  const input={...submitted,appId:url.searchParams.get('appId'),storeId:url.searchParams.get('storeId')}
   const {access}=validatePrintRequest({method:req.method,input,headers:req.headers,interactionId})
   const ctx=await findContext(input.appId,input.storeId)
   const result=await pool.query(`SELECT o.*,s.name AS store_name FROM mobile_scheduled_orders o
