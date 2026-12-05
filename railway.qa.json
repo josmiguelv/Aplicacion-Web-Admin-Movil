@@ -1,0 +1,17 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "DOCKERFILE",
+    "dockerfilePath": "Dockerfile"
+  },
+  "deploy": {
+    "preDeployCommand": [
+      "sh -c 'node scripts/apply-acceptance-settings-migration.mjs && node scripts/apply-acceptance-settings-migration.mjs 026-tenant-payment-auto-continue.sql && node scripts/apply-acceptance-settings-migration.mjs 027-mobile-chat-images.sql && node scripts/apply-acceptance-settings-migration.mjs 028-catalog-video-assets.sql && node scripts/apply-acceptance-settings-migration.mjs 029-mobile-print-qa.sql'"
+    ],
+    "startCommand": "node server/index.mjs",
+    "healthcheckPath": "/health/ready",
+    "healthcheckTimeout": 120,
+    "restartPolicyType": "ON_FAILURE",
+    "restartPolicyMaxRetries": 3
+  }
+}
