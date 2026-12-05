@@ -36,3 +36,5 @@ Al cambiar código, actualizar el documento del contrato o módulo afectado en e
 - [Videos de catálogo (Web opt-in, Android compatible)](CATALOG_VIDEO_WEB_ANDROID_COMPAT_20261201.md): administración, versión, caché, Range y pruebas focalizadas.
 
 - [Comanda imprimible PRINT — preparación segura y condiciones de activación](INTEGRADOR_PRINT_KITCHEN_PREPARATION_20261205.md): contrato S2S, límites, idempotencia y bloqueos de producción confirmados.
+
+- [QA API pública PRINT para comanda de cocina](QA_PUBLIC_PRINT_API_20261205.md): endpoint autenticado por referencia, snapshot comercial, idempotencia, límites y requisito de entorno QA aislado; no desplegado en producción.
