@@ -31,4 +31,4 @@ COPY --from=build /app/scripts/qa-bootstrap.mjs ./scripts/qa-bootstrap.mjs
 COPY --from=build /app/scripts/apply-acceptance-settings-migration.mjs ./scripts/apply-acceptance-settings-migration.mjs
 USER node
 EXPOSE 4000
-CMD ["sh", "-c", "node scripts/apply-acceptance-settings-migration.mjs && node server/index.mjs"]
+CMD ["node", "server/index.mjs"]
