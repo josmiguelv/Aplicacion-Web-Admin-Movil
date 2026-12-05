@@ -37,13 +37,13 @@ test('PRINT: reject unconfirmed, rejected, expired, pending payment and invalid 
 })
 test('PRINT: 10 variables max, never truncate products or notes',()=>{
  const order=make({mode:'pickup',phone:'',observations:'',items:Array.from({length:5},(_,i)=>({
-  quantity:i+1,name:'Producto '+i+' '+'.'.repeat(370),notes:'Detalle '+i
+  quantity:i+1,name:'Producto '+i+' '+'.'.repeat(130),notes:'Detalle '+i+' '+'.'.repeat(300)
  }))})
  const form=kitchenPrintForm(order)
  assert.equal(form.fields.length,10)
  assert.equal(form.fields.filter(f=>f.variable.startsWith('Productos')).length,5)
  const tooMany=make({mode:'pickup',phone:'',observations:'',items:Array.from({length:6},(_,i)=>({
-  quantity:1,name:'Producto '+i+' '+'.'.repeat(370),notes:'Detalle '+i
+  quantity:1,name:'Producto '+i+' '+'.'.repeat(130),notes:'Detalle '+i+' '+'.'.repeat(300)
  }))})
  assert.throws(()=>kitchenPrintForm(tooMany),{code:422})
 })
