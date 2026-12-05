@@ -36,13 +36,13 @@ test('PRINT: reject unconfirmed, rejected, expired, pending payment and invalid 
  assert.throws(()=>kitchenPrintForm(make({observations:'x'.repeat(501)})),{code:422})
 })
 test('PRINT: 10 variables max, never truncate products or notes',()=>{
- const order=make({items:Array.from({length:5},(_,i)=>({
+ const order=make({mode:'pickup',phone:'',observations:'',items:Array.from({length:5},(_,i)=>({
   quantity:i+1,name:'Producto '+i+' '+'.'.repeat(370),notes:'Detalle '+i
  }))})
  const form=kitchenPrintForm(order)
  assert.equal(form.fields.length,10)
  assert.equal(form.fields.filter(f=>f.variable.startsWith('Productos')).length,5)
- const tooMany=make({items:Array.from({length:6},(_,i)=>({
+ const tooMany=make({mode:'pickup',phone:'',observations:'',items:Array.from({length:6},(_,i)=>({
   quantity:1,name:'Producto '+i+' '+'.'.repeat(370),notes:'Detalle '+i
  }))})
  assert.throws(()=>kitchenPrintForm(tooMany),{code:422})
