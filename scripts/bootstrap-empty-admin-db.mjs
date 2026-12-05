@@ -56,7 +56,7 @@ try{
  await client.query('SELECT pg_advisory_xact_lock(634521,20261128)')
  const context=await client.query('SELECT current_database() AS database, current_schema() AS schema, current_setting(\'server_version_num\')::int AS version')
  const ctx=context.rows[0]
- guard(ctx.version>=170000 && ctx.version<180000,'expected PostgreSQL 17')
+ guard(ctx.version>=170000 && ctx.version<190000,'QA expects PostgreSQL 17 or 18')
  guard(ctx.schema==='public','bootstrap must run in the public schema')
  const count=await client.query(`SELECT count(*)::int AS n FROM pg_class c
    JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','f')`)
