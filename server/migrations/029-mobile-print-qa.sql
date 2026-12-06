@@ -1,4 +1,4 @@
--- QA ONLY. Do not apply to production until PRINT compatibility and release are approved.
+-- Additive PRINT document snapshot and idempotent outbox schema.\n-- PRINT send remains disabled until TU VERSO S2S is certified.
 BEGIN;
 ALTER TABLE mobile_scheduled_orders
  ADD COLUMN IF NOT EXISTS print_snapshot JSONB;
