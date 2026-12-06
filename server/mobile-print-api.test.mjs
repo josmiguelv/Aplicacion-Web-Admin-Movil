@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
-import {printFeatureEnabled,validatePrintRequest,createPublicPrintHandler} from './mobile-print-api.mjs'
+import {validatePrintRequest,createPublicPrintHandler} from './mobile-print-api.mjs'
 
 const tenant=randomUUID(),interaction=randomUUID(),store=randomUUID(),access=randomUUID(),idempotencyKey=randomUUID()
 const appId='com.integrab2g.pollosb3'
@@ -12,12 +12,6 @@ const headers={'x-order-access-key':access,'idempotency-key':idempotencyKey}
 const url=new URL('https://integrador.example/api/v1/mobile/interactions/'+interaction+'/print?appId='+appId+'&storeId='+store)
 const req={method:'POST',headers}
 const request={type:'FORM',form}
-test('PRINT disabled by default and requires both certified gates',()=>{
- assert.equal(printFeatureEnabled({}),false)
- assert.equal(printFeatureEnabled({INTEGRADOR_PRINT_ENABLED:'true'}),false)
- assert.equal(printFeatureEnabled({INTEGRADOR_PRINT_TUVERSO_CERTIFIED:'true'}),false)
- assert.equal(printFeatureEnabled({INTEGRADOR_PRINT_ENABLED:'true',INTEGRADOR_PRINT_TUVERSO_CERTIFIED:'true'}),true)
-})
 test('PRINT accepts client variables without business identifiers; exactly 10 fields supported',()=>{
  const item=validatePrintRequest({method:'POST',input:request,headers,interactionId:interaction,appId,storeId:store})
  assert.deepEqual(item.form,form)
@@ -41,11 +35,11 @@ test('PRINT rejects business-style payloads and unauthorized content',()=>{
  assert.throws(()=>validatePrintRequest({...base,headers:{...headers,'x-order-access-key':'bad'},input:request}),{code:403})
  assert.throws(()=>validatePrintRequest({...base,headers:{...headers,'idempotency-key':'bad'},input:request}),{code:400})
 })
-function harness({foreign=false,upstreamError=null,featureEnabled=()=>true}={}){
+function harness({foreign=false,upstreamError=null}={}){
  let readCount=0,sendCount=0,contextCount=0;let lastMessage
  const output=[]
  const handle=createPublicPrintHandler({
-  featureEnabled,body:async()=>request,
+  body:async()=>request,
   findContext:async(a,s)=>{contextCount++;assert.equal(a,appId);assert.equal(s,store);return {tenantId:tenant}},
   findBinding:async(t,a,s)=>{assert.equal(t,tenant);return {token:'mock-token',external_location_id:'location-1',purpose:'ORDER_REQUEST'}},
   readInteraction:async()=>{readCount++;return {ok:true,data:{
@@ -72,10 +66,11 @@ test('PRINT bridge denies foreign interaction before any S2S send',async()=>{
  await assert.rejects(()=>h.handle({req,res:{},url,interactionId:interaction}),{code:403})
  assert.equal(h.sendCount,0)
 })
-test('PRINT bridge fails closed without touching tenant, orders or TU VERSO',async()=>{
- const h=harness({featureEnabled:()=>false})
- await assert.rejects(()=>h.handle({req,res:{},url,interactionId:interaction}),{code:503})
- assert.equal(h.contextCount,0);assert.equal(h.sendCount,0)
+test('PRINT relay is not feature gated: authorized requests reach TU VERSO',async()=>{
+ const h=harness(),res={}
+ await h.handle({req,res,url,interactionId:interaction})
+ assert.equal(h.sendCount,1)
+ assert.equal(res.payload.action,'PRINT')
 })
 test('PRINT bridge preserves upstream 409 and 429 without business reinterpretation',async()=>{
  for(const [upstreamError,expected] of [[409,409],[429,429],[503,503]]){
