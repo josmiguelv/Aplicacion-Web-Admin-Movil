@@ -1,55 +1,27 @@
-# INTEGRA B2G — API pública PRINT (producción, 05/12/2026)
+# INTEGRA B2G — API pública PRINT como puente S2S
 
-## Estado operativo y precaución
+**Contrato:** integraciones MOBILE_APP autorizadas por app/sede/interacción.
+**Fecha:** 05/12/2026.
+**Estado de activación:** instalado en Integrador, envío bloqueado por defecto hasta certificación de TU VERSO en producción.
 
-La ruta `/print` se instala con la versión de producción del Integrador **DESACTIVADA** mediante `B3_PRINT_ENABLED=false` y `B3_PRINT_TUVERSO_CERTIFIED=false` hasta certificar la API y el frontend PRINT de TU VERSO. **Mientras esté desactivada, las peticiones devuelven HTTP 503; no es una API funcional para clientes todavía.** No se debe prometer que se imprimirá hasta la certificación.
+## Principio innegociable
 
-Solo acepta **pedidos programados registrados** como `mobile_scheduled_orders`, confirmados, con snapshot de catálogo recogido al crear el pedido tras esta migración. Los pedidos inmediatos y reservas previas sin snapshot no se pueden imprimir. La impresión no altera pagos ni estados comerciales. El endpoint no acepta variables arbitrarias ni permite imprimir un documento sin referencia al pedido.
+El **Integrador no interpreta el formulario, no calcula pedidos, no valida pagos, no consulta estados comerciales y no genera las variables**. La aplicación externa compone el documento. El Integrador actúa exclusivamente como **puente autenticado**: valida tenant/app/sede y la posesión de la interacción, el formato básico de la carga, los límites de transporte y la clave de idempotencia; después reenvía el mismo `FORM PRINT` a TU VERSO.
 
-## Petición exacta
+Los pedidos, estados y pagos son responsabilidad de cada aplicación consumidora. Las variables pueden llamarse como cada aplicación necesite.
+
+## Endpoint
 
 ```http
-POST https://integrador.integra-b2g.com/api/v1/mobile/interactions/{interactionId}/print?appId=com.integrab2g.pollosb3&storeId={storeUUID}
+POST https://integrador.integra-b2g.com/api/v1/mobile/interactions/{interactionId}/print?appId={appId}&storeId={storeUUID}
 Content-Type: application/json
-X-Order-Access-Key: {UUID de acceso original del pedido programado}
-Idempotency-Key: {UUID estable por solicitud; reutilizar en todos los reintentos}
+X-Order-Access-Key: {UUID de la clave original con la que fue creada la interacción}
+Idempotency-Key: {UUID estable de esta solicitud de PRINT}
 ```
 
-Cuerpo JSON único permitido:
+**El Integrador utiliza `X-Order-Access-Key` como credencial de titularidad de la interacción; su nombre histórico no obliga a que PRINT consulte un pedido ni que el formulario sea una comanda.** Para esta versión se requiere interacción existente autorizada por la vinculación `ORDER_REQUEST` de la aplicación/sede. No se crean nuevas interacciones para imprimir.
 
-```json
-{"documentType":"KITCHEN_ORDER","orderId":"UUID_DE_RESERVA_PROGRAMADA_CONFIRMADA"}
-```
-
-`interactionId`, `orderId`, `storeId` y las claves son UUID. El `appId` identifica la app; `documentType` solo admite `KITCHEN_ORDER` en esta versión. La clave de acceso se valida contra un hash almacenado, junto con tenant/app/sede/interacción. La credencial S2S de TU VERSO nunca se expone a la aplicación consumidora.
-
-**Ejemplo PowerShell (solo tras habilitar PRINT):**
-
-```powershell
-$base="https://integrador.integra-b2g.com"
-$appId="com.integrab2g.pollosb3"
-$storeId="<UUID_SEDE>"
-$interactionId="<UUID_INTERACCION_TUVERSO>"
-$orderId="<UUID_PEDIDO_PROGRAMADO>"
-$accessKey="<UUID_X_ORDER_ACCESS_KEY>"
-$idem=[guid]::NewGuid().ToString() # CONSERVAR ESTE UUID en reintentos
-$body=@{documentType="KITCHEN_ORDER";orderId=$orderId}|ConvertTo-Json -Compress
-Invoke-RestMethod -Method POST -Uri "$base/api/v1/mobile/interactions/$interactionId/print?appId=$appId&storeId=$storeId" `
- -Headers @{"X-Order-Access-Key"=$accessKey;"Idempotency-Key"=$idem} `
- -ContentType "application/json" -Body $body
-```
-
-## Respuestas previstas desde el código
-
-- `200` con `{"interactionId":"UUID","orderId":"UUID","documentType":"KITCHEN_ORDER","delivered":true,"messageId":"UUID","replayed":false}` tras aceptación S2S.
-- `200` con `replayed:true` si el documento ya fue enviado; devuelve el mismo `messageId`.
-- `202` con `delivered:false,status:"IN_PROGRESS"` si otro intento está procesando ese documento.
-- `400` cuerpo/formato/UUID incorrectos, `403` clave de acceso inválida o interacción no autorizada, `404` pedido ajeno/inexistente, `405` método incorrecto, `409` pedido sin confirmación comercial o sin snapshot, `422` contenido que no cabe en límites, `429` control de tasa, `503` PRINT inactivo o error transitorio.
-- `503` cuando las dos banderas de activación no están en `true`: **estado esperado inicialmente en producción**.
-
-No enviar `action`, `form`, `fields`, precios ni datos de cliente al endpoint público. El Integrador los construye solo desde datos estructurados.
-
-## Formulario generado hacia TU VERSO
+## Solicitud: FORM completo desde el cliente
 
 ```json
 {
@@ -59,31 +31,90 @@ No enviar `action`, `form`, `fields`, precios ni datos de cliente al endpoint p�
   "title":"COMANDA - COCINA",
   "subtitle":"Pollos B3 · Nogales",
   "fields":[
-   {"variable":"Pedido","value":"#AB12CD34"},
-   {"variable":"Sede","value":"Nogales"},
-   {"variable":"Modalidad","value":"Delivery · 2026-12-07 14:30"},
-   {"variable":"Cliente","value":"Sandra García"},
-   {"variable":"Productos","value":"3 x Pollo con papas"},
-   {"variable":"Dirección","value":"Av. Los Nogales 482 · Santa Anita · Puerta negra"},
-   {"variable":"Teléfono","value":"999999999"},
-   {"variable":"Destino","value":"COCINA"}
+   {"variable":"Pedido","value":"B3-10941"},
+   {"variable":"Productos","value":"3 x pollo a la brasa"},
+   {"variable":"Observaciones","value":"sin ensalada"}
   ]
  }
 }
 ```
 
-**Datos sintéticos ilustrativos**, no una comanda real. Campos opcionales según modalidad: dirección, teléfono y observaciones. Si el detalle de productos ocupa varios campos se generan `Productos 1`, `Productos 2`, etc., con un máximo de 10 variables por FORM; nombre máximo 80 caracteres, valor máximo 500, título 180 y subtítulo 350. Nunca se trunca información.
+`type` solo admite `FORM`; `form.action` solo `PRINT`. `title` no vacío, máximo 180 caracteres; `subtitle` opcional, máximo 350; `fields` de **1 a 10 variables** con etiquetas no vacías y únicas (sin distinguir mayúsculas), cada nombre de hasta 80 caracteres y valor de hasta 500. No se admiten `imageUrl`, botones, precios interpretados por el Integrador, ni claves adicionales. Se rechazan caracteres de control. Los nombres/valores se recortan solo de espacios exteriores y el contenido no se interpreta. Valores extensos deben ser divididos por la aplicación sin exceder diez variables.
 
-## Seguridad e idempotencia
+La API **NO** acepta `orderId` ni `documentType` como sustitutos del `FORM` solicitado; el diseño anterior basado en la base de pedidos queda retirado.
 
-`mobile_print_deliveries` guarda un único documento por empresa, interacción, pedido y `KITCHEN_ORDER`; idempotencia S2S determinista con SHA-256; en fallos transitorios se mantiene `RETRYABLE` y no se alteran los estados comerciales. No hay envío automático ni worker de impresión; el cliente debe solicitar el documento explícitamente. El agente de TU VERSO imprimirá/reimprimirá cuando su frontend compatible esté desplegado.
+## Respuesta
 
-## Checklist antes de habilitar a terceros
+Tras confirmación S2S:
 
-1. Certificar en TU VERSO productivo que el endpoint de mensajes S2S admite `FORM.action=PRINT` y que el agente visualiza y puede imprimir/reimprimir sin cambiar el estado comercial.
-2. Crear un pedido programado de prueba autorizado y confirmarlo, verificar que conserva `print_snapshot`, medios de pago y asociación `interactionId`.
-3. Activar **ambas** variables `B3_PRINT_ENABLED=true` y `B3_PRINT_TUVERSO_CERTIFIED=true` solo después de certificar TU VERSO.
-4. Ejecutar prueba real, reintento con mismo `Idempotency-Key` y verificación de no duplicados.
-5. Entregar el contrato público a las aplicaciones consumidoras; no compartir el Bearer S2S.
+```json
+{
+ "interactionId":"UUID_INTERACCION",
+ "messageId":"UUID_MENSAJE",
+ "delivered":true,
+ "type":"FORM",
+ "action":"PRINT",
+ "replayed":false
+}
+```
 
-La creación y cierre de interacciones, formularios tradicionales, imágenes, pagos y flujo Android/Web existentes no cambian. 
+HTTP `201` cuando TU VERSO informa creación, `200` si se trata de una confirmación de replay. `replayed` proviene de `created:false` informado por TU VERSO; el puente no almacena un ledger de documentos. En reintentos del mismo documento, la aplicación usa el mismo `Idempotency-Key` y mismo contenido; la garantía de no duplicación depende del contrato de idempotencia S2S de TU VERSO.
+
+- `400`: identificadores, payload o formato incorrecto
+- `403`: clave de interacción inválida, app/sede no autorizada o vínculo de TU VERSO no coincidente
+- `404`: interacción no encontrada por TU VERSO
+- `405`: método incorrecto
+- `409`: TU VERSO rechaza por conflicto (p. ej. idempotencia/conversación)
+- `422`: variable inválida o repetida
+- `429`: límite de solicitudes
+- `503`: feature no certificada, receptor no disponible o respuesta S2S incierta
+
+**Las banderas de activación están inicialmente desactivadas**: `INTEGRADOR_PRINT_ENABLED=false`, `INTEGRADOR_PRINT_TUVERSO_CERTIFIED=false`. Si cualquiera está desactivada, el servicio devuelve `503` sin ejecutar ninguna acción.
+
+## Ejemplo PowerShell para integradores
+
+```powershell
+$base="https://integrador.integra-b2g.com"
+$appId="com.integrab2g.pollosb3"
+$storeId="<UUID_SEDE>"
+$interactionId="<UUID_INTERACCION_EXISTENTE>"
+$accessKey="<UUID_CLAVE_ORIGINAL_INTERACCION>"
+$idem=[guid]::NewGuid().ToString()
+$payload=@{
+ type="FORM"
+ form=@{
+  action="PRINT"
+  title="COMANDA - COCINA"
+  subtitle="Pollos B3"
+  fields=@(
+   @{ variable="Pedido"; value="B3-10941" }
+   @{ variable="Productos"; value="3 x pollo a la brasa" }
+  )
+ }
+} | ConvertTo-Json -Depth 8 -Compress
+Invoke-RestMethod -Method POST `
+ -Uri "$base/api/v1/mobile/interactions/$interactionId/print?appId=$appId&storeId=$storeId" `
+ -Headers @{"X-Order-Access-Key"=$accessKey;"Idempotency-Key"=$idem} `
+ -ContentType "application/json" -Body $payload
+# Un reintento utiliza $idem original, la misma URL y el mismo $payload.
+```
+
+## Integración interna con TU VERSO
+
+```http
+POST /api/v1/conversations/{interactionId}/messages
+Authorization: Bearer {credencial S2S interna}
+Idempotency-Key: {UUID del cliente, sin modificación}
+Content-Type: application/json
+```
+
+Se reenvía solo `{"type":"FORM","form":{...}}`, sin `orderId`, `documentType`, precios ni conversiones de negocio. La respuesta HTTP se adapta al contrato público sin revelar credenciales ni datos internos.
+
+## Limitaciones y compatibilidad
+
+- Para llamadas de PRINT no se necesita catálogo publicado ni horarios de sede, pero sí un appId habilitado, empresa activa, sede perteneciente al mismo tenant y vinculación S2S autorizada.
+- Se valida la referencia externa y la ubicación S2S de la interacción, sin consultar ni modificar un pedido.
+- No hay cambios en Android, Web Pollos B3 ni TU VERSO como parte de este ajuste.
+- La antigua migración 029 ya aplicada a PostgreSQL productivo permanece **sin rollback destructivo** por seguridad; sus tablas y columna dejan de ser utilizadas por el endpoint PRINT.
+- El snapshot de impresión añadido antes al flujo de reservas ha sido retirado.
+- Para activar y probar realmente, TU VERSO API y frontend deberán soportar `FORM action=PRINT` en producción. Hasta que se certifique, **no comunicar a terceros que la impresión ya funciona**.
