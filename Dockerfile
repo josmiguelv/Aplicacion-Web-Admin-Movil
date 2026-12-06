@@ -5,7 +5,7 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
-# QA PRINT: only affected generator, public route, S2S validator and DB bootstrap.
+# Production PRINT release: targeted generator, public route, and S2S compatibility checks.
 RUN node --check server/mobile-print-api.mjs \
  && node --check server/kitchen-print-form.mjs \
  && node --check server/mobile-tuverso-routes.mjs \
@@ -24,8 +24,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --prod --frozen-lockfile
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/server ./server
-# Include the reviewed one-time PostgreSQL 17 initializer for the first deployment.
-# No migration is invoked automatically by the application process.
+# Production migrations execute from Railway pre-deploy; no DB bootstrap at runtime.
 COPY --from=build /app/scripts/bootstrap-empty-admin-db.mjs ./scripts/bootstrap-empty-admin-db.mjs
 COPY --from=build /app/scripts/qa-bootstrap.mjs ./scripts/qa-bootstrap.mjs
 COPY --from=build /app/scripts/apply-acceptance-settings-migration.mjs ./scripts/apply-acceptance-settings-migration.mjs
