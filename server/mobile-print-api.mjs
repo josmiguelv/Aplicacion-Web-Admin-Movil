@@ -6,9 +6,6 @@ const fail=(code,message)=>Object.assign(new Error(message),{code})
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)
 const validText=(value,max)=>typeof value==='string'&&value.trim().length>0&&
  value.trim().length<=max&&!/[\x00-\x1f\x7f]/.test(value)
-export function printFeatureEnabled(env=process.env){
- return env.INTEGRADOR_PRINT_ENABLED==='true'&&env.INTEGRADOR_PRINT_TUVERSO_CERTIFIED==='true'
-}
 export function validatePrintRequest({method,input,headers,interactionId,appId,storeId}){
  if(method!=='POST')throw fail(405,'Método no permitido')
  if(!UUID.test(interactionId||'')||!APP.test(appId||'')||!UUID.test(storeId||''))
@@ -41,9 +38,8 @@ export function validatePrintRequest({method,input,headers,interactionId,appId,s
   fields}}
 }
 export function createPublicPrintHandler({findContext,findBinding,readInteraction,sendMessage,
- expectedReference,body,json,featureEnabled=printFeatureEnabled}){
+ expectedReference,body,json}){
  return async function handle({req,res,url,interactionId}){
-  if(!featureEnabled())throw fail(503,'Servicio PRINT pendiente de habilitación')
   if(req.method!=='POST')throw fail(405,'Método no permitido')
   const appId=url.searchParams.get('appId'),storeId=url.searchParams.get('storeId')
   if([...url.searchParams.keys()].some(k=>!['appId','storeId'].includes(k))||
