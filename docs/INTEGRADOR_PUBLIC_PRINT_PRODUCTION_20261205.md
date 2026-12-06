@@ -2,7 +2,7 @@
 
 **Contrato:** integraciones MOBILE_APP autorizadas por app/sede/interacción.
 **Fecha:** 05/12/2026.
-**Estado de activación:** instalado en Integrador, envío bloqueado por defecto hasta certificación de TU VERSO en producción.
+**Estado de activación:** la ruta no utiliza banderas de habilitación. Cuando una aplicación autorizada envía un FORM PRINT válido, el Integrador lo reenvía inmediatamente a TU VERSO; cualquier error del receptor se comunica al cliente. La visualización/impresión efectiva depende del soporte de TU VERSO.
 
 ## Principio innegociable
 
@@ -69,7 +69,7 @@ HTTP `201` cuando TU VERSO informa creación, `200` si se trata de una confirmac
 - `429`: límite de solicitudes
 - `503`: feature no certificada, receptor no disponible o respuesta S2S incierta
 
-**Las banderas de activación están inicialmente desactivadas**: `INTEGRADOR_PRINT_ENABLED=false`, `INTEGRADOR_PRINT_TUVERSO_CERTIFIED=false`. Si cualquiera está desactivada, el servicio devuelve `503` sin ejecutar ninguna acción.
+**Sin controles de activación:** el Integrador no consulta `INTEGRADOR_PRINT_ENABLED` ni `INTEGRADOR_PRINT_TUVERSO_CERTIFIED`; dichas variables no forman parte del contrato. La autenticación, la estructura del FORM y la idempotencia permanecen obligatorias.
 
 ## Ejemplo PowerShell para integradores
 
@@ -117,4 +117,4 @@ Se reenvía solo `{"type":"FORM","form":{...}}`, sin `orderId`, `documentType`, 
 - No hay cambios en Android, Web Pollos B3 ni TU VERSO como parte de este ajuste.
 - La antigua migración 029 ya aplicada a PostgreSQL productivo permanece **sin rollback destructivo** por seguridad; sus tablas y columna dejan de ser utilizadas por el endpoint PRINT.
 - El snapshot de impresión añadido antes al flujo de reservas ha sido retirado.
-- Para activar y probar realmente, TU VERSO API y frontend deberán soportar `FORM action=PRINT` en producción. Hasta que se certifique, **no comunicar a terceros que la impresión ya funciona**.
+- La API pública reenvía solicitudes autenticadas sin controles de activación. La visualización/impresión efectiva requiere que TU VERSO API y frontend admitan `FORM action=PRINT`. No se ha certificado todavía una impresión real de extremo a extremo.
