@@ -6,7 +6,6 @@ import {checkAvailability,connectionMode} from './tuverso-client.mjs';
 import {createMobileInteraction,readMobileInteraction,readMobileInteractionMessages,
  sendMobileInteractionMessage,mobileInteractionMode} from './tuverso-mobile-connector.mjs';
 import {calculateOrderCart} from './mobile-order-availability.mjs';
-import {capturePrintSnapshot} from './mobile-print-api.mjs';
 import {checkoutPolicy} from './mobile-checkout-followups.mjs';
 import {mapReservationSettings} from './mobile-reservation-settings.mjs';
 import {computeReservationSlots,localDateTimeEpoch} from './mobile-reservation-slots.mjs';
@@ -270,7 +269,6 @@ export function createMobileReservationsRoutes({pool,body,json,storeHours,delive
      value.mode==='delivery'&&value.expectedDeliveryFeePen!==Math.round(sel.deliveryFeePen*100))
     throw fail(409,'La sede o tarifa cambiaron. Revisa la cotización');
    const cart=calculateOrderCart(ctx.payload.products,value.items);
-   const printSnapshot=capturePrintSnapshot(cart,ctx.payload.products);
    normalizedForm({date:value.date,time:value.time,mode:value.mode,cart});
    const subtotalPen=Number(cart.subtotal.toFixed(2));
    const feePen=Number(sel.deliveryFeePen.toFixed(2));
@@ -294,14 +292,14 @@ export function createMobileReservationsRoutes({pool,body,json,storeHours,delive
     const ins=await client.query(`INSERT INTO mobile_scheduled_orders
      (tenant_id,app_id,store_id,idempotency_key,access_hash,request_hash,mode,scheduled_at,
       service_date,service_time,hold_until,catalog_revision,products,customer,destination,
-      subtotal_pen,delivery_fee_pen,total_pen,preparation_minutes,form_key,print_snapshot)
+      subtotal_pen,delivery_fee_pen,total_pen,preparation_minutes,form_key)
      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now()+interval '15 minutes',$11,$12::jsonb,$13::jsonb,
-      $14::jsonb,$15,$16,$17,$18,$19,$20::jsonb)
+      $14::jsonb,$15,$16,$17,$18,$19)
      RETURNING *`,
      [ctx.tenantId,value.appId,sel.storeId,key,ownerHash(access),requestHash,
       value.mode,sel.scheduledAt,value.date,value.time,ctx.revision,JSON.stringify(cart),
       JSON.stringify(customer),JSON.stringify(dest),subtotalPen,feePen,
-      Number((subtotalPen+feePen).toFixed(2)),sel.preparationMinutes,randomUUID(),JSON.stringify(printSnapshot)]);
+      Number((subtotalPen+feePen).toFixed(2)),sel.preparationMinutes,randomUUID()]);
     saved={...ins.rows[0],store_name:sel.storeName};
     await client.query('COMMIT');
    }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
