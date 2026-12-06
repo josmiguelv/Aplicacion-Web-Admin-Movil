@@ -5,13 +5,11 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
-# Production PRINT release: targeted generator, public route, and S2S compatibility checks.
+# Transparent PRINT relay: scoped API, authentication, validation, and S2S compatibility.
 RUN node --check server/mobile-print-api.mjs \
- && node --check server/kitchen-print-form.mjs \
  && node --check server/mobile-tuverso-routes.mjs \
  && node --check server/mobile-reservations.mjs \
  && node scripts/bootstrap-empty-admin-db.mjs \
- && node --test server/kitchen-print-form.test.mjs \
  && node --test server/mobile-print-api.test.mjs \
  && node --test --test-name-pattern='PRINT FORM S2S|MOBILE_APP FORM posts exact' server/tuverso-mobile-connector.test.mjs
 RUN pnpm build
