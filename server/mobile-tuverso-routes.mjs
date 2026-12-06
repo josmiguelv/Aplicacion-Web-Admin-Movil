@@ -214,8 +214,18 @@ export function createMobileTuVersoRoutes({pool,body,json,storeOpen,
     throw fail(409,'La conexión no está activa o carece de credencial válida')
   return {...row,token:decrypt(row.encrypted_credential,tenantId,row.integration_id)}
  }
- const printHandler=createPublicPrintHandler({pool,findContext:(appId,storeId)=>context(appId,storeId,false),
-  findBinding:binding,readInteraction,sendMessage,body,json})
+ // PRINT authentication does not require a published catalog or store hours.
+ async function printContext(appId,storeId){
+  const authorized=await pool.query(`SELECT a.tenant_id FROM mobile_apps a
+   JOIN tenants t ON t.id=a.tenant_id
+   JOIN stores s ON s.id=$2 AND s.tenant_id=a.tenant_id
+   WHERE a.app_id=$1 AND a.enabled=true AND t.active=true`,[appId,storeId])
+  if(authorized.rowCount!==1)throw fail(403,'Aplicación o sede no autorizada')
+  return {tenantId:authorized.rows[0].tenant_id}
+ }
+ const printHandler=createPublicPrintHandler({
+  findContext:printContext,findBinding:binding,readInteraction,sendMessage,
+  expectedReference:reference,body,json})
  return async function route({req,res,url}){
   const match=url.pathname.match(/^\/api\/v1\/mobile\/stores\/([0-9a-f-]{36})\/agent-availability$/i)
   const creating=url.pathname==='/api/v1/mobile/interactions'
